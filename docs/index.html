@@ -30,8 +30,13 @@
   </filter>
 </svg>
 <div id="boot">
+  <div class="languageToggle bootLanguage" role="group" aria-label="Язык интерфейса">
+    <button type="button" data-lang="ru" lang="ru" aria-label="Русский" title="Русский" aria-pressed="true">RU</button>
+    <button type="button" data-lang="en" lang="en" aria-label="English" title="English" aria-pressed="false">EN</button>
+  </div>
   <div class="bootConsole">
     <img id="bootEmblem" src="./icons/hyperion.webp" width="2048" height="2048" fetchpriority="high" alt="ГИПЕРИОН">
+    <div class="bootLaunchSlot"><button id="bootLaunch" type="button" hidden data-en="START">ЗАПУСК</button></div>
     <progress id="bootProgress" value="0" max="100" aria-label="Загрузка терминала"></progress>
     <ol id="bootLog" role="log" aria-live="polite">
       <li hidden data-en="Connecting terminal drivers...">Подключение драйверов терминала...</li>

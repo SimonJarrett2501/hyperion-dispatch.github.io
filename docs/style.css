@@ -126,6 +126,10 @@ body:has(#boot){overflow:hidden}
  padding:1.25rem;background:var(--bg);color:var(--white);
 }
 .bootConsole{margin:auto;width:min(100%,24rem);font:1rem/1.5 var(--mono)}
+.bootLanguage{position:absolute;top:1.25rem;right:1.25rem;z-index:1}
+.bootLaunchSlot{height:100px;display:grid;place-items:center}
+#bootLaunch{min-width:10rem;min-height:40px;border-color:var(--ochre);color:var(--ochre);font:700 1.25rem var(--mono)}
+#bootLaunch:hover,#bootLaunch:focus-visible{color:var(--bg);background:var(--ochre)}
 #bootEmblem{
  filter:url(#cockade);
  display:block;margin:0 auto clamp(1.25rem,4vh,2.5rem);
@@ -151,7 +155,9 @@ body:has(#boot){overflow:hidden}
 #bootError{color:var(--red)}
 #bootError button{margin-top:.75rem;color:var(--white)}
 @media(max-width:440px),(max-height:550px){
+ #boot{padding-top:3.5rem}
  #bootEmblem{width:min(70%,32vh)}
+ .bootLaunchSlot{height:64px}
 }
 
 /* Hard-edged terminal controls. Keep the native range input for keyboard and touch. */

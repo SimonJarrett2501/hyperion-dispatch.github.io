@@ -1,5 +1,5 @@
 import {buildCatalog,cargoRequests,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs';
-import {bindLanguage,bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
+import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs';
 import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs';
 import {bindTimeControls,bindFullscreen,vesselClickAction} from './controls.mjs';
@@ -33,7 +33,7 @@ const className=key=>msg(CLASSES[key][0]),cls=x=>className(x.cls),good=key=>msg(
 let sim,w,u,plot,rate=1,tableFilter='',classFilter='',dataVersion=5,plans=[],catalogEntries=[],page=0,systemCount=0;
 let syncFullscreen,notice='',saveState='Загрузка каталогов…';
 const markupCache=new WeakMap();
-bindLanguage(document,()=>{
+export function refreshLanguage(){
  setText($('saveState'),msg(saveState));
  setText($('message'),eventText(notice));
  $('copyFeedback').hidden=true;
@@ -46,7 +46,7 @@ bindLanguage(document,()=>{
  }
  render();
  if(u.tab==='console')plot.draw();
-});
+}
 let audio;
 const views=new ViewHistory();
 const slot=new URLSearchParams(location.search).get('shift')==='9'?'current-v9':'current';

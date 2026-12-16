@@ -243,4 +243,4 @@ Apply home port, specialization, class compatibility and berth limits. An AET or
 5. Range: 0-100 ly.
 6. Ready!
 
-Reach 100% after loading catalogs and graphics, creating or restoring the shift, rendering the interface and connecting the controls. Dismiss the screen automatically, start the shift clock and play the sound per U07. Provide a retry button if the terminal fails to load.
+Reach 100% after loading catalogs and graphics, creating or restoring the shift, rendering the interface and connecting the controls. At 100%, reveal the START button between the emblem and progress bar together with Ready! Move the emblem 50 px higher on standard-height screens, with a compact layout on short screens. The top-right RU/EN control works during loading and persists the terminal language. Press START to dismiss the screen, start the shift clock and play the sound per U07. Provide a retry button if the terminal fails to load.

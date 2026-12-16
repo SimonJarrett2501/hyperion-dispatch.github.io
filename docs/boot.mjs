@@ -20,7 +20,7 @@ async function progress(percent) {
 try {
   const { installAudio } = await import('./audio.mjs');
   const audio = installAudio(document);
-  const app = await import('./app.mjs');
+  const app = await import('./app.mjs?v=c4486604');
   refreshLanguage = app.refreshLanguage;
   const { init } = app;
   const startClock = await init(audio, progress);

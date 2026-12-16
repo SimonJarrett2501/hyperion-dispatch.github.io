@@ -2,7 +2,7 @@ import {AXES,projectDirection} from './engine/axes.mjs';
 import {quantize} from './engine/palette.mjs';
 import {COLORS as C,SPECTRAL_COLORS as SC,PALETTE,drawVessel,stationIcon,vesselColor,vesselSelected} from './art.mjs';
 import {AU,LY,TAU,dist,norm,mul,sub,add,ephemeris,orbitState,parking,arcAt} from './engine/physics.mjs';
-import {spectral} from './engine/world.mjs';
+import {spectral,systemVisible} from './engine/world.mjs';
 import {msg,nameOf,numberLocale} from './locale.mjs';
 const sectorRadiusLy=100;
 const maxSectorZoom=sectorRadiusLy/.001;
@@ -151,8 +151,8 @@ export class Plot{
   this.center=u.follow&&ship?sim.pos(ship):u.focus||[0,0,0];this.projectionScale(3.45);
   for(const r of [25,50,75,100]){this.ring(r,r===100?PALETTE[18]:PALETTE[3],r===100?[]:[4,4]);const p=this.proj([0,r,0]);this.label(p,String(r),C.subdued,2);}
   for(const v of Object.values(AXES).map(v=>mul(v,100))){this.line(this.proj(mul(v,-1)),this.proj(v),PALETTE[4],[2,5]);}
-  const named=[],s=this.ctx;
-  for(const st of w.stars){const p=this.proj(st.p);if(p[0]<1||p[0]>799||p[1]<2||p[1]>598)continue;
+  const named=[],s=this.ctx,visible=st=>systemVisible(w,st,layers.systems);
+  for(const st of w.stars){if(!visible(st))continue;const p=this.proj(st.p);if(p[0]<1||p[0]>799||p[1]<2||p[1]>598)continue;
    const spec=spectral(st),special=(w.systemPortCounts.get(st.group||st.id)||0)>=3;
    let color=SC[spec]||SC.UNKNOWN;
    if(!special){const n=st.id.length+Math.round(Math.abs(st.p[0])*19);color=n%3===0?PALETTE[5]:PALETTE[3];}
@@ -175,7 +175,7 @@ export class Plot{
    if(x.phase==='cruise'||x.phase==='seek'&&!sim.localChasePort(x)){const p=this.proj(sim.pos(x));drawVessel(s,x.cls,p[0],p[1],{scale:own?.72:.38,selected:own});if(x.aboard.length)this.label(p,'ПРИСТЫКОВАН',own?C.orange:C.mint,own?17:10,false,true);this.hitAt(p,{type:'ship',id:x.id,priority:own,radius:own?15:8});}
   }
   const pa=sim.p(u.origin),pb=sim.p(u.dest);
-  if(pa&&pb){const a=this.proj(w.byId.get(pa.sys).p),b=this.proj(w.byId.get(pb.sys).p);this.line(a,b,C.orange,[5,4]);this.cross(b,C.orange,9);}
+  if(pa&&pb){const target=w.byId.get(pb.sys),a=this.proj(w.byId.get(pa.sys).p),b=this.proj(target.p);this.line(a,b,C.orange,[5,4]);if(visible(target))this.cross(b,C.orange,9);}
   const taken=[];const anchors=[u.sys,'sol',pb?.sys,'ross128','trappist1'];named.sort((a,b)=>(anchors.includes(a.st.id)?-1:0)-(anchors.includes(b.st.id)?-1:0));
   for(const {st,p,overlay} of named){const important=st.id===u.sys||st.id==='sol';const col=overlay||(st.id===u.sys?C.orange:C.mint);
    if(important&&(!u.mapCleared||st.id!==u.sys)){this.cross(p,col,12);this.point(p,5,col);}
@@ -183,7 +183,7 @@ export class Plot{
    if(taken.length>15||taken.some(q=>Math.abs(q[0]-p[0])<110&&Math.abs(q[1]-p[1])<22))continue;
    this.label(p,st.name.replace(/^Gaia /,'G '),important?col:PALETTE[7]);taken.push(p);
   }
-  if(!u.follow&&!u.mapCleared&&u.sys!=='sol'){const st=w.byId.get(u.sys);this.cross(this.proj(st.p),C.orange,13);}
+  if(!u.follow&&!u.mapCleared&&u.sys!=='sol'){const st=w.byId.get(u.sys);if(visible(st))this.cross(this.proj(st.p),C.orange,13);}
   const scale=(sectorRadiusLy/this.zoom).toLocaleString(numberLocale,{maximumSignificantDigits:3})+' '+msg('св. лет');
   this.h.readout(msg('ГЕЛИОЦЕНТРИЧЕСКАЯ СК'),scale+' · ICRS',msg('✦ Звезда　 ▪ Система с 3+ космопортами　 ┄ Маршрут'));
  }

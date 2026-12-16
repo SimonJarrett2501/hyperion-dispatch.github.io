@@ -202,3 +202,6 @@ input[type=range]:disabled{--mint:var(--dim);--cyan:var(--dim);--grid:var(--bg)}
  .mapLegend{bottom:4px;left:4px}
  .topStats>div+div{border:0;padding-left:0}
 }
+
+.systemLayerSection{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--grid)}
+.systemLayerHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:5px}

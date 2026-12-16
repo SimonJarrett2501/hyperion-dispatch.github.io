@@ -13,6 +13,14 @@ export function cargoKinds(cls){
 }
 export function canCarry(cls,kind){return cargoKinds(cls).includes(kind);}
 export const STATUS={garrison:'Планета-гарнизон',industrial:'Промышленный',urban:'Урбанизированный',agrarian:'Аграрный',vacant:'Незаселённый'};
+export const SYSTEM_TYPES=['vacant','industrial','agrarian','urban','garrison'];
+export const systemLayers=(saved={})=>Object.fromEntries(SYSTEM_TYPES.map(type=>[type,saved?.[type]!==false]));
+export function systemVisible(world,star,layers){
+ if(!layers)return true;
+ const types=world.systemTypes.get(star.group||star.id);
+ for(const type of types)if(layers[type]!==false)return true;
+ return false;
+}
 // Consumption per three model minutes and output per cycle are scenario parameters.
 export const PROFILES={
  station:{label:'Космический космопорт',outputs:[],needs:{fuel:1.3,food:1.2}},
@@ -243,11 +251,15 @@ export function createUniverse(starFile,planetFile){
    for(const q of grid.get([x,y,z].join('/'))||[])if(p!==q&&dist(v,byId.get(q.sys).p)<=5)p.near.push(q.id);
  }
  const firstPort=new Map(),systemPortCounts=new Map();
+ // All components of a multiple stellar system share the types of its settled worlds.
+ const systemTypes=new Map([...families.keys()].map(key=>[key,new Set()]));
  for(const p of ports){
   if(!firstPort.has(p.sys))firstPort.set(p.sys,p);
   const key=groupKey(byId.get(p.sys));
   systemPortCounts.set(key,(systemPortCounts.get(key)||0)+1);
+  if(p.body.climate)systemTypes.get(key).add(p.body.climate.settlement);
  }
- return {stars,byId,observed,groups,firstPort,families,populated,systemPortCounts,system,ports,portMap,
+ for(const types of systemTypes.values())if(!types.size)types.add('vacant');
+ return {stars,byId,observed,groups,firstPort,families,populated,systemPortCounts,systemTypes,system,ports,portMap,
   stats:{systems:families.size,inhabited:settledFamilies.size,stars:stars.length,planets:planetFile.bodies.filter(b=>b.source==='NASA').length,ports:ports.length}};
 }

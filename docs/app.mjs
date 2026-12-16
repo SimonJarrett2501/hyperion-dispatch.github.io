@@ -4,7 +4,7 @@ import {CAPACITY} from './engine/fleet.mjs';
 import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs';
 import {bindTimeControls,bindFullscreen,vesselClickAction} from './controls.mjs';
 import {axisCoordinates} from './engine/axes.mjs';
-import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse} from './engine/world.mjs';
+import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
 import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
 import {Plot} from './map.mjs';
@@ -474,8 +474,22 @@ function layers(){
  const items=[['orbits','Орбиты небесных тел'],['prediction','Траектории и манёвры'],['spheres','SOI и границы FTL'],
   ['auto','Автономные рейсы'],['traffic','Плотность движения'],['shortage','Дефицит ресурсов'],['load','Загруженность космопортов']];
  const checkbox=(type,k,checked,label)=>'<label class="check"><input type="checkbox" data-'+type+'="'+k+'" '+(checked?'checked':'')+'> '+esc(label)+'</label>';
- modal('Слои карты',items.map(([k,t])=>checkbox('layer',k,u.layers[k],msg(t))).join('')+
+ const systems={vacant:'Необитаемые системы',industrial:'С промышленными мирами',agrarian:'С аграрными мирами',
+  urban:'С урбанизированными мирами',garrison:'С планетами-гарнизонами'};
+ modal('Слои карты','<section class="systemLayerSection"><div class="systemLayerHeader"><h3>'+msg('Звёздные системы · сектор')+'</h3>'+
+  '<div><button class="thin" type="button" data-system-layers="all">'+msg('Все')+'</button> '+
+  '<button class="thin" type="button" data-system-layers="none">'+msg('Снять все')+'</button></div></div>'+
+  SYSTEM_TYPES.map(k=>checkbox('system-layer',k,u.layers.systems[k],msg(systems[k]))).join('')+'</section>'+
+  items.map(([k,t])=>checkbox('layer',k,u.layers[k],msg(t))).join('')+
   '<h3>'+msg('Классы судов')+'</h3>'+KEYS.map(k=>checkbox('class',k,u.layers.classes[k],className(k))).join(''));
+ for(const control of $('dialogBody').querySelectorAll('button[data-system-layers]')){
+  control.onclick=()=>{
+   const checked=control.dataset.systemLayers==='all';
+   for(const key of SYSTEM_TYPES)u.layers.systems[key]=checked;
+   for(const input of $('dialogBody').querySelectorAll('[data-system-layer]'))input.checked=checked;
+   plot.draw();
+  };
+ }
 }
 function search(){openDirectory('search');}
 function carrierRoster(c){
@@ -700,6 +714,7 @@ export async function init(sound,progress){
  if(saveData&&!current)await archiveShift(saveData);
  sim=new Simulation(w,current?.engine,current?.ui.request);
  u=current?.ui||{tab:'console',level:'sector',sys:'sol',body:w.ports[0].id,origin:w.ports[0].id,dest:w.ports[1].id,ship:'D0001',route:'DIRECT',request:null,queue:[],focus:null,follow:false,layers:{orbits:true,prediction:true,spheres:true,auto:true,traffic:true,shortage:false,load:false,classes:Object.fromEntries(KEYS.map(c=>[c,true]))}};
+ u.layers.systems=systemLayers(u.layers.systems);
  if(u.request&&!sim.s.requests.some(q=>q.id===u.request))u.request=null;
  if(u.shipCleared==null)u.shipCleared=!u.mapShip&&!u.follow;
  if(u.level==='system'&&w.system(u.sys).byId.get(u.body)?.depth>1)u.body=w.system(u.sys).byId.get(u.body).parent;
@@ -757,7 +772,10 @@ export async function init(sound,progress){
  document.addEventListener('change',e=>{if(['nextPort','origin','destination'].includes(e.target.id)&&e.target.value)copyBodyName(portName(e.target.value));},true);
  document.addEventListener('click',e=>{const a=e.target.closest('[data-act]'),b=e.target.closest('[data-tab]');if(a){try{action(a.dataset.act,a.dataset.id);}catch(err){notify(err.message);}}if(b)setTab(b.dataset.tab);});
  $('closeDialog').onclick=()=>$('dialog').close();$('dialog').addEventListener('click',e=>{if(e.target===$('dialog'))$('dialog').close();});
- $('dialogBody').onchange=e=>{if(e.target.dataset.layer)u.layers[e.target.dataset.layer]=e.target.checked;if(e.target.dataset.class)u.layers.classes[e.target.dataset.class]=e.target.checked;plot.draw();};
+ $('dialogBody').onchange=e=>{if(e.target.dataset.layer)u.layers[e.target.dataset.layer]=e.target.checked;if(e.target.dataset.class)u.layers.classes[e.target.dataset.class]=e.target.checked;
+  if(e.target.dataset.systemLayer)u.layers.systems[e.target.dataset.systemLayer]=e.target.checked;
+  plot.draw();
+ };
  $('origin').onclick=()=>openDirectory('origin');$('destination').onclick=()=>openDirectory('destination');
  $('ship').onchange=e=>action('follow',e.target.value);$('route').onchange=e=>{u.route=e.target.value;u.carrier=null;render();};
  $('dispatch').onclick=()=>{try{const x=selectedShip();if(u.request&&!sim.s.requests.some(q=>q.id===u.request&&q.state==='open'))throw Error('Запрос уже занят или закрыт. Выбери открытый запрос.');

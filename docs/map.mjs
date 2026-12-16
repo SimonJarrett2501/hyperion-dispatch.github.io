@@ -137,7 +137,6 @@ export class Plot{
  cross(p,col,size=10){for(const sx of [-1,1])for(const sy of [-1,1]){const e=[p[0]+sx*size,p[1]+sy*size];this.line(e,[e[0]-sx*4,e[1]],col);this.line(e,[e[0],e[1]-sy*4],col);}}
  hitAt(p,obj){const r=obj.radius||0;if(p[0]+r<0||p[0]-r>800||p[1]+r<0||p[1]-r>600)return;this.hit.push({x:p[0],y:p[1],...obj});}
  stage(){const g=this.ctx;g.fillStyle=C.bg;g.fillRect(0,0,800,600);g.lineWidth=1;
-  for(let x=24;x<800;x+=47)for(let y=22;y<600;y+=47){g.fillStyle=PALETTE[3];g.fillRect(x,y,1,1);}
   for(let x=10;x<800;x+=20){this.line([x,0],[x,x%100===10?7:3],C.grid);this.line([x,600],[x,596],C.grid);}
   for(let y=10;y<600;y+=20){this.line([0,y],[y%100===10?7:3,y],C.grid);this.line([800,y],[795,y],C.grid);}
  }

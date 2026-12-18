@@ -127,6 +127,8 @@ Verify each requirement numerically, by scenario or through the interface. Cover
 
 **A11** Highlight systems with at least three spaceports on the sector overview. Count planets, moons and stations across all components. Systems with fewer ports are dim selectable points. Selection and route markers are independent of the port count.
 
+**A12** In Local view, the system star lights planets and moons. The globe, touchdown point and flight path share the same scale. As a ship descends, its position marker approaches its footprint on the surface. The globe hides the landing site and the part of the trajectory beyond the horizon. Offset ship icons remain selectable. The selected ship shows its altitude or “On the surface” and, when applicable, “Beyond horizon”.
+
 ### Fleet, camera and sound · release 9
 
 **F05–F07** Apply the multipliers to the total count per class from the release 8 generator and round to the nearest integer, with halves rounded up. The rebalance for a new shift is as follows.

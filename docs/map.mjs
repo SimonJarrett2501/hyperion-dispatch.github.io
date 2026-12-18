@@ -1,9 +1,10 @@
 import {AXES,projectDirection} from './engine/axes.mjs';
 import {quantize} from './engine/palette.mjs';
 import {COLORS as C,SPECTRAL_COLORS as SC,PALETTE,drawVessel,stationIcon,vesselColor,vesselSelected} from './art.mjs';
-import {AU,LY,TAU,dist,norm,mul,sub,add,ephemeris,orbitState,parking,arcAt} from './engine/physics.mjs';
+import {AU,LY,TAU,norm,mul,sub,add,ephemeris,orbitState} from './engine/physics.mjs';
+import {globeView,globePoint,shadeGlobe,splitTrack} from './engine/globe.mjs?v=eb08c7f3';
 import {spectral,systemVisible} from './engine/world.mjs';
-import {msg,nameOf,numberLocale} from './locale.mjs';
+import {language,msg,nameOf,numberLocale} from './locale.mjs';
 const sectorRadiusLy=100;
 const maxSectorZoom=sectorRadiusLy/.001;
 
@@ -15,9 +16,10 @@ function placeMarker(anchor,radius,occupied){
  const obstacle=occupied.find(d=>Math.hypot(anchor[0]-d.x,anchor[1]-d.y)<d.r+radius+3);
  const [cx,cy]=obstacle?[obstacle.x,obstacle.y]:anchor;
  const angle=Math.atan2(anchor[1]-cy,anchor[0]-cx);
- for(let ring=(obstacle?.r||0)+radius+4;ring<1000;ring+=2*radius+5){
+ const reach=Math.hypot(Math.max(Math.abs(cx-radius),Math.abs(800-radius-cx)),Math.max(Math.abs(cy-radius),Math.abs(600-radius-cy)));
+ for(let ring=(obstacle?.r||0)+radius+4;ring<=reach;ring+=2*radius+5){
   const steps=Math.max(12,Math.ceil(TAU*ring/(radius+3)));
-  for(let i=0;i<steps;i++){
+  for(let i=0;i<Math.min(steps,180);i++){
    const arc=angle+Math.ceil(i/2)*(i%2?1:-1)*TAU/steps;
    const candidate=[cx+ring*Math.cos(arc),cy+ring*Math.sin(arc)];
    if(inside(candidate)&&clear(candidate))return candidate;
@@ -123,7 +125,43 @@ export class Plot{
    [a,b]=clipped;
   }
   const g=this.ctx;g.strokeStyle=color;g.lineWidth=1;g.setLineDash(dash);g.beginPath();g.moveTo(Math.round(a[0])+.5,Math.round(a[1])+.5);g.lineTo(Math.round(b[0])+.5,Math.round(b[1])+.5);g.stroke();g.setLineDash([]);}
- path(pts,color,dash=[],close=false){if(pts.length<2)return;const g=this.ctx;g.strokeStyle=color;g.setLineDash(dash);g.beginPath();pts.forEach((p,i)=>{const q=this.proj(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});if(close)g.closePath();g.stroke();g.setLineDash([]);}
+ path(pts,color,dash=[],close=false){this.strokePath(pts.map(p=>this.proj(p)),color,dash,close);}
+ strokePath(pts,color,dash=[],close=false){
+  if(pts.length<2)return;
+  const g=this.ctx;g.strokeStyle=color;g.setLineDash(dash);g.beginPath();
+  pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  if(close)g.closePath();g.stroke();g.setLineDash([]);
+ }
+ // A pad is tangent to the sphere. It narrows at the limb. During descent
+ // the altitude guide contracts until the moving mark touches that pad.
+ contact({point,selected,marker,approach},radius){
+  const {pos,foot,normal:[dx,dy,dz],landed,hidden}=point;
+  if(hidden||radius<5)return;
+  const g=this.ctx,ink=selected?C.orange:C.mint;
+  if(selected&&marker&&marker!==pos){
+   this.line(pos,marker,C.bg);
+   this.line(pos,marker,ink,[3,3]);
+  }
+  if(landed||approach&&dz<=0){
+   const major=Math.min(radius*.14,selected?9:5),minor=Math.max(1,major*Math.abs(dz));
+   const oval=(extra,color)=>{
+    g.beginPath();g.ellipse(foot[0],foot[1],minor+extra,major+extra,Math.atan2(dy,dx),0,TAU);
+    g.fillStyle=color;g.fill();
+   };
+   oval(1,C.bg);
+   if(landed||selected){
+    oval(0,landed?ink:C.subdued);
+    if(major>=3)oval(-.9,C.bg);
+   }
+   if(!landed&&Math.hypot(foot[0]-pos[0],foot[1]-pos[1])>4){
+    this.line(foot,pos,C.bg);this.line(foot,pos,ink,[1,3]);
+   }
+  }
+  if(marker!==pos){
+   const size=selected?4:2;
+   this.point(pos,size+2,C.bg);this.point(pos,size,ink);
+  }
+ }
  label(p,txt,color,dy=-8,bodyName=false,below=false){
   if(!this.labels)return;
   txt=txt==='ПРИСТЫКОВАН'?msg(txt):nameOf(txt);
@@ -187,16 +225,33 @@ export class Plot{
   this.h.readout(msg('ГЕЛИОЦЕНТРИЧЕСКАЯ СК'),scale+' · ICRS',msg('✦ Звезда　 ▪ Система с 3+ космопортами　 ┄ Маршрут'));
  }
  physical(){const u=this.u,sim=this.sim,sys=this.w.system(u.sys),b=sys.byId.get(u.body)||sys.bodies[1]||sys.bodies[0],t=sim.s.t,states=ephemeris(sys,t),local=u.level==='local';
-  const follow=sim.getShip(u.ship);const tracking=u.follow&&follow?sim.local(follow,t,false):null;
+  const follow=sim.getShip(u.ship);const tracking=u.follow&&follow?sim.local(follow,t,local):null;
   const pair=sys.star.group==='sirius'&&!local?this.w.groups.get('sirius').filter(id=>id!==u.sys).map(id=>this.w.system(id)):[];
   const offset=other=>mul(sub(other.star.p,sys.star.p),LY);
   const radius=local?this.localExtent(b,sys):Math.max(...pair.map(other=>norm(offset(other))*1.15),...sys.bodies.filter(b=>b.depth===1).map(b=>b.a*(1+b.e)),sys.bodies[0].r*4);
   this.localOrigin=local?states.get(b.id).p:null;
   this.center=tracking&&tracking.sys===u.sys?tracking.local:add(this.localOrigin||[0,0,0],u.focus||[0,0,0]);this.projectionScale(235/radius);
+  const solid=local&&(b.kind==='planet'||b.kind==='moon');
+  const globe=solid?globeView(this.proj(this.localOrigin),Math.max(2,b.r*this.k),this.k,this.yaw,this.pitch,
+   sub(states.get(sys.bodies[0].id).p,this.localOrigin)):null;
+  const foreground=[],contacts=[],labels=[];
+  let shipLine='';
+  const track=(relative,bodyId,color,dash=[])=>{
+   const origin=states.get(bodyId)?.p;
+   if(!origin)return;
+   if(!globe||bodyId!==b.id){this.path(relative.map(p=>add(origin,p)),color,dash);return;}
+   const points=relative.map(p=>globePoint(globe,p).pos);
+   for(const run of splitTrack(points)){
+    const draw=()=>this.strokePath(run.points,color,dash);
+    if(run.near)foreground.push(draw);else draw();
+   }
+  };
   const g=this.ctx;for(const r of [.25,.5,.75,1])this.ring(radius*r,PALETTE[3],[2,5],local?states.get(b.id).p:[0,0,0]);
   if(local){const origin=states.get(b.id).p;
    if(u.layers.spheres&&b.mu){for(const [r,col,txt] of [[b.soi,C.cyan,'SOI'],[b.r/Math.sqrt(.75),C.orange,'FEZ']]){if(!isFinite(r)||r*this.k>4000)continue;
-    const p=this.proj(origin);g.strokeStyle=col;g.setLineDash([3,5]);g.beginPath();g.arc(p[0],p[1],r*this.k,0,TAU);g.stroke();g.setLineDash([]);this.label([p[0]+r*this.k,p[1]],txt,col,0);}}
+    const p=this.proj(origin);g.strokeStyle=col;g.setLineDash([3,5]);g.beginPath();g.arc(p[0],p[1],r*this.k,0,TAU);g.stroke();g.setLineDash([]);
+    this.label([p[0]+r*this.k,p[1]],txt,col,0);
+    labels.push({x:p[0]+r*this.k+21,y:p[1]-8,r:17});}}
   }
   const occupied=[],bodies=[],ships=[],leaders=[],pulses=[];
   for(const other of pair){
@@ -218,13 +273,16 @@ export class Plot{
     for(let i=0;i<=85;i++)pts.push(add(parent,orbitState(body,t+i*body.period/85).p));
     this.path(pts,body.id===b.id?PALETTE[19]:C.grid,[]);
    }
-   const size=body.kind==='station'?18:local?Math.max(2,Math.min(300,body.r*this.k)):body.kind==='star'?6:4;
+   const size=body.kind==='station'?18:globe&&body===b?globe.radius:local?Math.max(2,Math.min(300,body.r*this.k)):body.kind==='star'?6:4;
    if(anchor[0]+size<0||anchor[0]-size>800||anchor[1]+size<0||anchor[1]-size>600)continue;
    const pos=local&&body.depth>1&&body.id!==b.id?placeMarker(anchor,size,occupied):anchor;
    if(!pos)continue;
    if(pos!==anchor)leaders.push([anchor,pos]);
    bodies.push({body,pos,size});occupied.push({x:pos[0],y:pos[1],r:size});
+   if(globe&&body===b&&!u.mapCleared)labels.push({x:pos[0]+26,y:pos[1]-size-16,r:19});
   }
+  occupied.push(...labels);
+  const localShips=[];
   for(const x of sim.s.ships){
    const tracked=u.follow&&x.id===u.mapShip;
    if(x.host||(!tracked&&(!u.layers.classes[x.cls]||x.mode==='AUTONOMOUS'&&!u.layers.auto)))continue;
@@ -238,26 +296,49 @@ export class Plot{
    }else if(!maneuver&&!['orbit','idle','waitIntercept'].includes(x.phase))continue;
    const port=sim.p(pid);if(!port||port.sys!==u.sys||local&&port.body.id!==b.id)continue;
    const selected=vesselSelected(u,x.id);
-   const state=sim.local(x,t,selected&&maneuver);if(!state)continue;
+   const state=sim.local(x,t,(selected||!!globe)&&maneuver);if(!state)continue;
    if((selected||local)&&['depart','arrive'].includes(x.phase)&&u.layers.prediction){
-    const host=sim.p(pid).body,arc=sim.getArc(x),dt=t-x.start,origin=states.get(host.id).p;const trace=arc.points.map(q=>({t:q.t,p:add(origin,q.p)}));
-    this.path(trace.filter(v=>v.t<=dt).map(v=>v.p),C.mint);this.path(trace.filter(v=>v.t>=dt).map(v=>v.p),C.cyan,[4,3]);
-    this.cross(this.proj(trace.at(-1).p),C.amber,4);
-   }else if(x.phase==='orbit'&&local&&u.layers.prediction){this.ring(b.r*(x.orbitScale||1.55),C.cyan,[3,4],states.get(b.id).p);}
-   if(x.cancelled?.local?.sys===u.sys&&u.layers.prediction&&x.cancelled.local.points){const old=x.cancelled.local;const origin=states.get(old.body)?.p;if(origin)this.path(old.points.map(p=>add(origin,p)),C.danger,[4,3]);}
-   const p=this.proj(state.local);if(p[0]<0||p[0]>800||p[1]<0||p[1]>600)continue;
+    const host=port.body,trace=sim.getArc(x).points,dt=t-x.start;
+    track([...trace.filter(v=>v.t<dt).map(v=>v.p),state.rel.p],host.id,C.mint);
+    track([state.rel.p,...trace.filter(v=>v.t>dt).map(v=>v.p)],host.id,C.cyan,[4,3]);
+    if(globe){
+     const end=globePoint(globe,trace.at(-1).p,x.phase==='arrive'&&x.cls!=='HERMES'&&!x.job.dockOrbit);
+     if(!end.hidden)foreground.push(()=>this.cross(end.pos,C.amber,4));
+    }else this.cross(this.proj(add(states.get(host.id).p,trace.at(-1).p)),C.amber,4);
+   }else if(x.phase==='orbit'&&local&&u.layers.prediction){
+    const r=b.r*(x.orbitScale||1.55);
+    track(Array.from({length:101},(_,i)=>[r*Math.cos(i*TAU/100),r*Math.sin(i*TAU/100),0]),b.id,C.cyan,[3,4]);
+   }
+   const old=x.cancelled?.local;
+   if(old?.sys===u.sys&&u.layers.prediction&&old.points)track(old.points,old.body,C.danger,[4,3]);
+   const landed=x.phase==='idle'||(['dock','undock'].includes(x.phase)&&Math.abs(norm(state.rel.p)-b.r)<1e-4);
+   const point=globe&&globePoint(globe,state.rel.p,landed);
+   if(point&&selected){
+    const h=Math.max(0,norm(state.rel.p)-b.r);
+    const altitude=h.toLocaleString(numberLocale,{maximumFractionDigits:h<1?2:1});
+    shipLine=x.id+' · '+(landed?msg('На поверхности'):'h = '+altitude+' '+msg('км'));
+    if(point.hidden)shipLine+=language==='en'?' · Beyond horizon':' · За горизонтом';
+   }
+   const p=point?point.pos:this.proj(state.local);if(p[0]<0||p[0]>800||p[1]<0||p[1]>600)continue;
    const markerRadius=selected?26:16;
    if(!local&&(!maneuver||occupied.some(d=>Math.hypot(p[0]-d.x,p[1]-d.y)<d.r+markerRadius+3))){
     if(noticed)pulses.push({x,pos:p,selected,markerRadius,pid});
     continue;
    }
+   const approach=point&&['depart','arrive'].includes(x.phase)&&norm(state.rel.p)<b.r*1.5;
+   localShips.push({x,p,markerRadius,selected,point,approach,pid,noticed});
+  }
+  // Give the selected ship the shortest available leader to its contact.
+  if(globe)localShips.sort((a,b)=>b.selected-a.selected);
+  for(const {x,p,markerRadius,selected,point,approach,pid,noticed} of localShips){
    const pos=local?placeMarker(p,markerRadius,occupied):p;
+   if(point)contacts.push({point,selected,marker:pos,approach});
    if(!pos)continue;
-   if(pos!==p)leaders.push([p,pos]);
+   if(pos!==p&&!(selected&&point&&!point.hidden))leaders.push([p,pos]);
    occupied.push({x:pos[0],y:pos[1],r:markerRadius});
    const marker={x,pos,selected,markerRadius,pid};ships.push(marker);if(noticed)pulses.push(marker);
   }
-  // Guides go beneath the opaque disks, so no leader crosses the planet's face.
+  // External icons remain clickable when the hull is behind the horizon.
   for(const [anchor,pos] of leaders)this.line(anchor,pos,C.subdued,[2,3]);
   this.pulseRings(pulses,performance.now());
   for(const {body,pos,size} of bodies){
@@ -267,12 +348,17 @@ export class Plot{
     this.label(pos,body.name,C.amber,-size-4,true);this.hitAt(pos,{type:'body',id:body.id,radius:size,priority:true});continue;
    }
    const color=body.kind==='star'?(SC[spectral(sys.star)]||C.amber):!body.port?C.vacant:body.climate.settlement==='garrison'?C.garrison:body.climate.settlement==='industrial'?C.industrial:C.agrarian;
-   g.beginPath();g.fillStyle=color;g.arc(pos[0],pos[1],size,0,TAU);g.fill();
+   if(local&&size>=5&&(body.kind==='planet'||body.kind==='moon')){
+    const view=body===b?globe:globeView(pos,size,this.k,this.yaw,this.pitch,sub(states.get(sys.bodies[0].id).p,states.get(body.id).p));
+    shadeGlobe(g,view,color);
+   }else{g.beginPath();g.fillStyle=color;g.arc(pos[0],pos[1],size,0,TAU);g.fill();}
    if(body.id===b.id&&!u.mapCleared){this.cross(pos,C.orange,Math.max(9,size+3));this.label(pos,body.name,C.orange,local?-size-8:-8,body.kind!=='star');}
    else if(pair.length&&body.kind==='star')this.label(pos,body.name,C.mint,-12);
    else if(!local&&(pos[0]-398)**2+(pos[1]-304)**2>1500)this.label(pos,body.name,C.subdued,-8,body.kind!=='star');
    this.hitAt(pos,{type:'body',id:body.id,radius:size,priority:body.id===b.id});
   }
+  for(const draw of foreground)draw();
+  for(const mark of contacts.sort((a,b)=>a.selected-b.selected))this.contact(mark,globe.radius);
   for(const {x,pos,selected,markerRadius} of ships){
    drawVessel(g,x.cls,pos[0],pos[1],{scale:selected?.9:.55,selected});
    if(x.aboard.length)this.label(pos,'ПРИСТЫКОВАН',selected?C.orange:C.mint,selected?20:13,false,true);
@@ -281,7 +367,7 @@ export class Plot{
   const scale=local?Math.round(radius/this.zoom).toLocaleString(numberLocale)+' '+msg('км'):
    (radius/AU/this.zoom).toLocaleString(numberLocale,{minimumFractionDigits:2,maximumFractionDigits:2})+' '+msg('а.е.');
   this.h.readout(msg(local?'ОКРЕСТНОСТИ ТЕЛА':'СИСТЕМНАЯ СК'),scale,
-   msg(local?'━ Факт　 ┄ Прогноз　 + Манёвр　 ┄ Отмена':'● Промышленный　 ◆ Гарнизон　 ● Аграрный / город　 ○ Незаселённый'));
+   msg(local?'━ Факт　 ┄ Прогноз　 + Манёвр　 ┄ Отмена':'● Промышленный　 ◆ Гарнизон　 ● Аграрный / город　 ○ Незаселённый'),shipLine);
  }
  draw(){const now=performance.now();
   for(const [id,event] of this.appearances)if(now-event.start>=1800)this.appearances.delete(id);

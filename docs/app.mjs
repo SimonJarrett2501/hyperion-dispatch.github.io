@@ -7,7 +7,7 @@ import {axisCoordinates} from './engine/axes.mjs';
 import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
 import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
-import {Plot} from './map.mjs?v=61aa68c1';
+import {Plot} from './map.mjs?v=402407c5';
 import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n.toLocaleString(numberLocale,{maximumFractionDigits:d});
@@ -718,9 +718,10 @@ export async function init(sound,progress){
  if(u.request&&!sim.s.requests.some(q=>q.id===u.request))u.request=null;
  if(u.shipCleared==null)u.shipCleared=!u.mapShip&&!u.follow;
  if(u.level==='system'&&w.system(u.sys).byId.get(u.body)?.depth>1)u.body=w.system(u.sys).byId.get(u.body).parent;
- plot=new Plot($('map'),sim,u,{readout:(frame,scale,legend)=>{
+ plot=new Plot($('map'),sim,u,{readout:(frame,scale,legend,shipLine='')=>{
   setText($('plotLabel'),frame);
   setText($('plotScale'),scale);
+  $('plotShip').hidden=!shipLine;setText($('plotShip'),shipLine);
   if(u.level==='system'){
    setMarkup($('legend'),'<i style="background:'+COLORS.industrial+'"></i>'+msg('Промышленный')+
     ' <i style="background:'+COLORS.garrison+'"></i>'+msg('Гарнизон')+

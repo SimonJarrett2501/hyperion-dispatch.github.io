@@ -7,7 +7,7 @@ import {axisCoordinates} from './engine/axes.mjs';
 import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
 import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
-import {Plot} from './map.mjs?v=402407c5';
+import {Plot} from './map.mjs?v=4594e8fd';
 import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n.toLocaleString(numberLocale,{maximumFractionDigits:d});

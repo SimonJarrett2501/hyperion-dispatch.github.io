@@ -119,12 +119,18 @@ export class Plot{
    g.beginPath();g.moveTo(cx,cy);g.lineTo(x,y);g.stroke();g.fillStyle=color;g.fillRect(Math.round(x)-1,Math.round(y)-1,3,3);
    g.font='bold 16px "Sector Mono", monospace';g.fillText(key,Math.round(cx+p[0]*41)-4,Math.round(cy+p[1]*40)+4);}
   g.fillStyle=C.text;g.fillRect(cx-1,cy-1,3,3);}
- line(a,b,color,dash=[]){
+ line(a,b,color,dash=[],width=1){
   if(this.u.level==='sector'&&this.zoom>90){
    const clipped=clipSegment(a,b);if(!clipped)return;
    [a,b]=clipped;
   }
-  const g=this.ctx;g.strokeStyle=color;g.lineWidth=1;g.setLineDash(dash);g.beginPath();g.moveTo(Math.round(a[0])+.5,Math.round(a[1])+.5);g.lineTo(Math.round(b[0])+.5,Math.round(b[1])+.5);g.stroke();g.setLineDash([]);}
+  const g=this.ctx;g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash);g.beginPath();g.moveTo(Math.round(a[0])+.5,Math.round(a[1])+.5);g.lineTo(Math.round(b[0])+.5,Math.round(b[1])+.5);g.stroke();g.setLineDash([]);g.lineWidth=1;}
+ surfaceLeader({target,marker,selected}){
+  // Outline individual dashes so both the day and night side stay legible.
+  const dash=selected?[6,3]:[4,4];
+  this.line(target,marker,C.bg,dash,selected?4:3);
+  this.line(target,marker,selected?C.orange:C.mint,dash,selected?2:1.5);
+ }
  path(pts,color,dash=[],close=false){this.strokePath(pts.map(p=>this.proj(p)),color,dash,close);}
  strokePath(pts,color,dash=[],close=false){
   if(pts.length<2)return;
@@ -138,10 +144,6 @@ export class Plot{
   const {pos,foot,normal:[dx,dy,dz],landed,hidden}=point;
   if(hidden||radius<5)return;
   const g=this.ctx,ink=selected?C.orange:C.mint;
-  if(selected&&marker&&marker!==pos){
-   this.line(pos,marker,C.bg);
-   this.line(pos,marker,ink,[3,3]);
-  }
   if(landed||approach&&dz<=0){
    const major=Math.min(radius*.14,selected?9:5),minor=Math.max(1,major*Math.abs(dz));
    const oval=(extra,color)=>{
@@ -297,13 +299,17 @@ export class Plot{
    const port=sim.p(pid);if(!port||port.sys!==u.sys||local&&port.body.id!==b.id)continue;
    const selected=vesselSelected(u,x.id);
    const state=sim.local(x,t,(selected||!!globe)&&maneuver);if(!state)continue;
+   let touchdown=null;
    if((selected||local)&&['depart','arrive'].includes(x.phase)&&u.layers.prediction){
     const host=port.body,trace=sim.getArc(x).points,dt=t-x.start;
     track([...trace.filter(v=>v.t<dt).map(v=>v.p),state.rel.p],host.id,C.mint);
     track([state.rel.p,...trace.filter(v=>v.t>dt).map(v=>v.p)],host.id,C.cyan,[4,3]);
     if(globe){
      const end=globePoint(globe,trace.at(-1).p,x.phase==='arrive'&&x.cls!=='HERMES'&&!x.job.dockOrbit);
-     if(!end.hidden)foreground.push(()=>this.cross(end.pos,C.amber,4));
+     if(!end.hidden){
+      foreground.push(()=>this.cross(end.pos,C.amber,4));
+      if(end.landed&&dt>=(x.end-x.start)/2)touchdown=end.foot;
+     }
     }else this.cross(this.proj(add(states.get(host.id).p,trace.at(-1).p)),C.amber,4);
    }else if(x.phase==='orbit'&&local&&u.layers.prediction){
     const r=b.r*(x.orbitScale||1.55);
@@ -326,15 +332,20 @@ export class Plot{
     continue;
    }
    const approach=point&&['depart','arrive'].includes(x.phase)&&norm(state.rel.p)<b.r*1.5;
-   localShips.push({x,p,markerRadius,selected,point,approach,pid,noticed});
+   localShips.push({x,p,markerRadius,selected,point,approach,pid,noticed,touchdown});
   }
   // Give the selected ship the shortest available leader to its contact.
   if(globe)localShips.sort((a,b)=>b.selected-a.selected);
-  for(const {x,p,markerRadius,selected,point,approach,pid,noticed} of localShips){
+  for(const {x,p,markerRadius,selected,point,approach,pid,noticed,touchdown} of localShips){
    const pos=local?placeMarker(p,markerRadius,occupied):p;
-   if(point)contacts.push({point,selected,marker:pos,approach});
+   let target=null;
+   if(point&&!point.hidden&&pos&&globe.radius>=5){
+    if(touchdown)target=touchdown;
+    else if(pos!==p)target=point.landed?point.foot:p;
+   }
+   if(point)contacts.push({point,selected,marker:pos,approach,target});
    if(!pos)continue;
-   if(pos!==p&&!(selected&&point&&!point.hidden))leaders.push([p,pos]);
+   if(pos!==p&&!target)leaders.push([p,pos]);
    occupied.push({x:pos[0],y:pos[1],r:markerRadius});
    const marker={x,pos,selected,markerRadius,pid};ships.push(marker);if(noticed)pulses.push(marker);
   }
@@ -358,7 +369,10 @@ export class Plot{
    this.hitAt(pos,{type:'body',id:body.id,radius:size,priority:body.id===b.id});
   }
   for(const draw of foreground)draw();
-  for(const mark of contacts.sort((a,b)=>a.selected-b.selected))this.contact(mark,globe.radius);
+  // Leaders sit over the shaded globe but underneath every landing pad.
+  contacts.sort((a,b)=>a.selected-b.selected);
+  for(const mark of contacts)if(mark.target)this.surfaceLeader(mark);
+  for(const mark of contacts)this.contact(mark,globe.radius);
   for(const {x,pos,selected,markerRadius} of ships){
    drawVessel(g,x.cls,pos[0],pos[1],{scale:selected?.9:.55,selected});
    if(x.aboard.length)this.label(pos,'ПРИСТЫКОВАН',selected?C.orange:C.mint,selected?20:13,false,true);

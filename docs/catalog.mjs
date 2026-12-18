@@ -1,3 +1,4 @@
+import {cargoKinds,canSupply} from './engine/world.mjs';
 import {COLORS} from './art.mjs';
 import {bothNames,english,englishName,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -39,10 +40,27 @@ export function orderLabel(q,goods){
  return name+' · '+quantity(remaining,'units');
 }
 
-export function cargoRequests(ship,requests){
- const ports=new Map();
+function cargoManifest(ship){
  const manifest=[ship?.bulk,ship?.job?.cargo,ship?.interruptedRoute?.cargo].filter(c=>c?.qty>0);
  for(const [kind,qty] of Object.entries(ship?.hold||{}))if(qty>0)manifest.push({kind,qty});
+ return manifest;
+}
+
+export function pickupPorts(ship,sim){
+ const ports=new Map();
+ if(!ship||cargoManifest(ship).length||sim.loadSpace(ship,null)<1)return ports;
+ const kinds=cargoKinds(ship.cls);
+ for(const port of sim.w.ports){
+  if(port.id===ship.port&&ship.phase==='idle')continue;
+  const stock=sim.s.ports[port.id].stock;
+  const available=kinds.filter(k=>canSupply(port,k)&&stock[k]>=1);
+  if(available.length)ports.set(port.id,new Set(available));
+ }
+ return ports;
+}
+
+export function cargoRequests(ship,requests){
+ const ports=new Map(),manifest=cargoManifest(ship);
  if(!manifest.length)return ports;
  for(const q of requests){
   if(q.evacuation||!manifest.some(c=>c.kind===q.kind&&(q.state==='open'||q.state==='reserved'&&c.request===q.id)))continue;
@@ -98,11 +116,12 @@ export function findCatalogBody(root,query){
  }
 }
 
-export function showCatalog(root,entries,origin,{query='',profile='',portsOnly=false,onBody,onStar,requestedPorts,distances,goods,orders}){
+export function showCatalog(root,entries,origin,{query='',profile='',portsOnly=false,onBody,onStar,requestedPorts,pickups,distances,goods,orders}){
  const term=fold(query);
  const matches=item=>(!profile||item.port?.profile===profile);
  const visibleGroups=entries.filter(group=>group.members.some(m=>m.items.some(i=>matches(i)&&(group.text.includes(term)||i.text.includes(term))))||!profile&&group.text.includes(term));
- const rows=rankSystems(visibleGroups,origin,requestedPorts,distances);
+ const loading=Boolean(pickups?.size);
+ const rows=rankSystems(visibleGroups,origin,loading?pickups:requestedPorts,distances);
  const nearest=!term&&rows[0]?.closest;
  const ranges=new Map();
  function branchRange(m,item){
@@ -145,7 +164,7 @@ export function showCatalog(root,entries,origin,{query='',profile='',portsOnly=f
    label(name,n=>{n.textContent=n.dataset.bodyName=nameOf(item.body.name);});
    if(selectable)name.onclick=()=>onBody(item.body,m.star);
    const demand=requestedPorts?.get(item.body.id);
-   if(demand)line.classList.add('catalogDemand');
+   if(demand||pickups?.has(item.body.id))line.classList.add('catalogDemand');
    if(item.port)el('small',line,()=>item.detail[language]);
    const requests=orders?.get(item.body.id);
    if(requests?.length){
@@ -164,7 +183,10 @@ export function showCatalog(root,entries,origin,{query='',profile='',portsOnly=f
  }
  if(nearest){
   const {item,star}=nearest;
-  const shortcut=el('button',root,()=>msg('Ближайший запрос')+' · '+nameOf(item.body.name)+' · '+
+  const shortcut=el('button',root,()=>loading?
+   (language==='en'?'Nearest pickup':'Ближайшая погрузка')+' · '+nameOf(item.body.name)+' · '+
+   [...pickups.get(item.body.id)].map(k=>msg(goods[k])).join(', '):
+   msg('Ближайший запрос')+' · '+nameOf(item.body.name)+' · '+
    orders.get(item.body.id).filter(q=>!q.evacuation&&requestedPorts.get(item.body.id).has(q.kind))
     .map(q=>orderLabel(q,goods)).join(', '),'nearestPort');
   shortcut.type='button';
@@ -175,7 +197,7 @@ export function showCatalog(root,entries,origin,{query='',profile='',portsOnly=f
   for(const {group,d,requested} of rows.slice(start,start+60)){
    const details=el('details',root,'','catalogSystem'),summary=el('summary',details);
    el('span',summary,()=>group.members.map(m=>nameOf(m.star.name)).join(' / '));
-   el('small',summary,()=>(requested?msg('Запрос')+' · ':'')+d.toLocaleString(numberLocale,{maximumFractionDigits:3})+' '+msg('св. л.'));
+   el('small',summary,()=>(requested?(loading?(language==='en'?'Pickup':'Погрузка'):msg('Запрос'))+' · ':'')+d.toLocaleString(numberLocale,{maximumFractionDigits:3})+' '+msg('св. л.'));
    const dots=el('span',summary,'','catalogDots');
    for(const i of group.dots){
     const dot=el('i',dots);

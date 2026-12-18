@@ -1,4 +1,4 @@
-import {buildCatalog,cargoRequests,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs';
+import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=626222c3';
 import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs';
 import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs';
@@ -398,6 +398,7 @@ function openDirectory(kind){
   '<input id="catalogSearch" type="search" autocomplete="off" placeholder="'+msg('Система, планета или спутник')+'"></label><div class="catalogScroll" id="directory"></div>'+
   (stops?btn('clearStops','Очистить'):''));
  const input=$('catalogSearch'),root=$('directory'),ship=selectedShip();
+ const pickups=kind==='destination'?pickupPorts(ship,sim):null;
  let orders,requestedPorts,origin;
  const distances=new Map();
  function updateRoute(){
@@ -417,9 +418,10 @@ function openDirectory(kind){
    const remaining=Object.entries(hold).map(([k,n])=>good(k)+' × '+fmt(n)).join(', ');
    $('stopList').innerHTML=route.map((id,i)=>row(i?String(i):msg('Назначение'),esc(portName(id)))).join('')+
     (remaining?row('Остаток в трюме',remaining):'');
-  }else origin=requestedPorts?.size?sim.pos(ship):catalogOrigin();
+  }else origin=pickups?.size||requestedPorts?.size?sim.pos(ship):catalogOrigin();
   distances.clear();
-  if(requestedPorts)for(const id of requestedPorts.keys())distances.set(id,dist(origin,positionOf(id)));
+  const priorities=pickups?.size?pickups:requestedPorts;
+  if(priorities)for(const id of priorities.keys())distances.set(id,dist(origin,positionOf(id)));
   input.value='';draw();root.scrollTop=0;input.focus();
  }
  function select(body,star){
@@ -430,7 +432,7 @@ function openDirectory(kind){
   else{u.dest=body.id;u.request=null;}
   refreshPlans();render();plot.draw();
  }
- function draw(){showCatalog(root,catalogEntries,origin,{query:input.value,portsOnly:!browse,requestedPorts,distances,orders,goods:GOODS,onBody:select,onStar:browse?star=>{$('dialog').close();setMap('system',star.id);}:null});}
+ function draw(){showCatalog(root,catalogEntries,origin,{query:input.value,portsOnly:!browse,requestedPorts,pickups,distances,orders,goods:GOODS,onBody:select,onStar:browse?star=>{$('dialog').close();setMap('system',star.id);}:null});}
  input.oninput=draw;
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const exact=findCatalogBody(root,input.value);if(exact){e.preventDefault();exact.click();}}};
  if(stops)$('dialogBody').querySelector('[data-act="clearStops"]').onclick=()=>{u.queue=[];updateRoute();};

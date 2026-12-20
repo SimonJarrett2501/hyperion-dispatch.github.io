@@ -1,4 +1,4 @@
-import {CAPACITY,generateRosters} from './fleet.mjs';
+import {CAPACITY,generateRosters,specializeFleet,HELIOS_FLEET} from './fleet.mjs?v=45f638fa';
 import {CLASSES,MILITARY,KEYS,GOODS,canCarry,cargoKinds,canRequest,canSupply,isService,demandQuantity,demandLevel,hash,rng} from './world.mjs';
 import {AU,LY,DAY,TAU,ZERO,add,sub,mul,dist,norm,mix,ephemeris,atGate,parking,approachEntry,localReference,integratedArc,arcAt} from './physics.mjs';
 export const CONFIG={opening:180000,allocation:3800,allocationInterval:900,stockUnit:32,bonusFraction:.32,version:5};
@@ -27,14 +27,32 @@ export function secondsFor(ship,port,additional=0){
 }
 export function operationCost(cls,time){return Math.round(CLASSES[cls][7]*(35+time*.024));}
 export function requestPay(req,t){return {reward:req.reward,bonus:t<req.deadline?Math.round(req.reward*CONFIG.bonusFraction):0};}
+const available=(p,c,i,random)=>({id:'D'+String(i).padStart(4,'0'),cls:c,home:p.id,port:p.id,phase:c==='HERMES'&&!station(p)?'orbit':'idle',mode:'AUTONOMOUS',start:0,end:null,job:null,path:null,aboard:[],reservations:[],host:null,history:[],queue:[],orbitPhase:random()*TAU});
 export class Simulation{
- constructor(world,saved=null,plannedRequest=null){
+ constructor(world,saved=null,plannedRequest=null,selectedShip=null){
   const earth=world.portMap.get('sol:earth').body,helios=world.portMap.get('sol:helios').body;
   this.stagingScale=1+(helios.a/earth.r-1)/2;
   this.w=world;this.arcs=new Map();this.activeSystem=null;
   if(saved){if(saved.version!==CONFIG.version)throw Error('Другая версия смены');this.s=saved;}
   else this.s={version:CONFIG.version,fleetRevision:9,t:0,balance:CONFIG.opening,mode:'dispatcher',ships:[],ports:{},requests:[],log:[],ledger:[],seq:0,reqSeq:0,nextAuto:0,nextEconomy:180,nextAllocation:CONFIG.allocationInterval,turn:0};
-  if(!saved||saved.economyRevision!==7)this.initialize();this.byShip=new Map(this.s.ships.map(s=>[s.id,s]));
+  const missingHub=!this.s.ports['sol:helios'];
+  if(!saved||saved.economyRevision!==7)this.initialize();
+  if(!this.s.baseRevision||missingHub){
+   const s=this.s,hub=this.p('sol:helios'),random=rng(hash('helios:reinforcement'));
+   let number=s.ships.reduce((n,x)=>Math.max(n,Number(x.id.slice(1))),0);
+   const stationFleet=s.ships.filter(x=>x.home===hub.id);
+   for(const [cls,total] of Object.entries(HELIOS_FLEET)){
+    const count=stationFleet.filter(x=>x.cls===cls).length;
+    for(let i=count;i<total;i++)s.ships.push(available(hub,cls,++number,random));
+   }
+   if(saved&&!s.baseRevision){
+    // An old shift keeps its actual ship positions. Rebase only unused, uncommitted hulls.
+    const transfers=specializeFleet(world.ports,s.ships,x=>x.id!==selectedShip&&x.port===x.home&&!x.history.length&&this.canTransfer(x));
+    if(transfers.length)s.transfers=transfers.map(x=>x.id);
+   }
+   s.baseRevision=1;
+  }
+  this.byShip=new Map(this.s.ships.map(s=>[s.id,s]));
 
   if(!this.s.reserveRevision){
    for(const p of world.ports){
@@ -80,10 +98,13 @@ export class Simulation{
      stock[kind]+=p.outputs.includes(kind)?Math.floor(3100+random()*1601):Math.floor(160+random()*321);
  }
  initialize(){const s=this.s,addingPorts=s.economyRevision>=5;
-  const available=(p,c,i,random)=>({id:'D'+String(i).padStart(4,'0'),cls:c,home:p.id,port:p.id,phase:c==='HERMES'&&!station(p)?'orbit':'idle',mode:'AUTONOMOUS',start:0,end:null,job:null,path:null,aboard:[],reservations:[],host:null,history:[],queue:[],orbitPhase:random()*TAU});
   const established=this.w.ports.filter(p=>!p.body.obs?.frontier&&!p.replaces);
   const frontier=this.w.ports.filter(p=>p.body.obs?.frontier);
   const rosters=new Map([...generateRosters(established),...generateRosters(frontier),...generateRosters(this.w.ports.filter(p=>p.replaces))]);
+  const slots=Array.from(rosters,([home,types])=>types.map(cls=>({home,cls}))).flat();
+  specializeFleet(this.w.ports,slots);
+  for(const list of rosters.values())list.length=0;
+  for(const {home,cls} of slots)rosters.get(home).push(cls);
   let number=s.ships.reduce((n,x)=>Math.max(n,Number(x.id.slice(1))),0);
   const homes=new Map();
   for(const p of this.w.ports)if(!addingPorts&&p.profile==='garrison'){
@@ -858,11 +879,21 @@ export class Simulation{
    for(const q of active)if(!q.delayed&&q.deadline<s.t){q.delayed=true;this.log('Задержка '+q.id+' · '+p.name,null,'Запросы');}
   }
  }
+ canTransfer(x){
+  return idle(x)&&x.mode==='AUTONOMOUS'&&!x.job&&!x.hold&&!x.bulk&&!x.orbitScale&&!x.host&&!x.pair&&!x.pendingDock&&!x.interruptedRoute&&!x.aboard.length&&!x.reservations.length&&!x.queue.length;
+ }
  autonomous(){const s=this.s,orders=new Map();
+  if(s.transfers){
+   for(const id of s.transfers.splice(0,3)){
+    const x=this.getShip(id);
+    if(x&&x.id!==this.loadingShip&&!x.history.length&&x.port!==x.home&&this.canTransfer(x))this.start(x,x.home,'AUTONOMOUS');
+   }
+   if(!s.transfers.length)delete s.transfers;
+  }
   for(const x of s.ships)if(isBulk(x.cls))this.prepareBulk(x);
   for(const q of s.requests)if(q.state==='open'){if(!orders.has(q.port))orders.set(q.port,[]);orders.get(q.port).push(q);}
   for(let k=0;k<5;k++){const p=this.w.ports[s.turn++%this.w.ports.length],available=s.ships.filter(x=>x.port===p.id&&idle(x)&&x.id!==this.loadingShip&&!x.hold&&!x.bulk&&!x.orbitScale&&!this.bulkKind(x,p.id)&&!x.job&&!x.pair&&!x.reservations.length&&!x.aboard.length);
-   if(!p.near.length||available.length<2)continue;
+   if(!p.near.length||available.length<2||station(p)&&available.length<=24)continue;
    const candidates=p.near.flatMap(pid=>orders.get(pid)||[]).filter(q=>q.state==='open'&&(q.evacuation||s.ports[p.id].stock[q.kind]>=q.qty-(q.delivered||0))).sort((a,b)=>(a.priority==='Срочный'?-1:0)-(b.priority==='Срочный'?-1:0)||a.deadline-b.deadline);
    const request=candidates.find(q=>available.some(x=>this.canLoad(x,q)));
    if(request){const x=available.find(x=>this.canLoad(x,request));this.start(x,request.port,'AUTONOMOUS',request);
@@ -873,7 +904,13 @@ export class Simulation{
        z.job={from:p.id,to:dest,ride:x.id,boardOrbit:true};z.restartAt=null;this.setPhase(z,'depart',secondsFor(z.cls,p));this.log('Сбор к носителю '+x.id,z);}
      }}
    }
-   else if(available.length>3){const x=available[(s.turn*7)%available.length],to=p.near[s.turn%p.near.length];
+   else if(available.length>3&&!station(p)){
+    const x=available[(s.turn*7)%available.length];
+    const matches=port=>port.outputs.some(k=>canCarry(x.cls,k));
+    // Keep specialists at their suppliers and prefer compatible ports on empty legs.
+    if(x.home===p.id&&matches(p))continue;
+    const nearby=p.near.filter(id=>matches(this.p(id))),choices=nearby.length?nearby:p.near;
+    const to=choices[s.turn%choices.length];
     const destination=this.p(to),supported=cargoKinds(x.cls).filter(k=>canSupply(p,k)&&canRequest(destination,k));
     const kind=supported.sort((a,b)=>Number(p.outputs.includes(b))-Number(p.outputs.includes(a))||(s.ports[p.id].stock[b]-s.ports[to].stock[b])-(s.ports[p.id].stock[a]-s.ports[to].stock[a]))[0],qty=Math.min(kind==='defense'?1:6,this.loadSpace(x,to));this.start(x,to,'AUTONOMOUS');
     if(kind&&qty>0&&s.ports[p.id].stock[kind]>qty&&s.ports[to].stock[kind]<s.ports[p.id].stock[kind]){s.ports[p.id].stock[kind]-=qty;x.job.cargo={kind,qty,request:null,auto:true};}

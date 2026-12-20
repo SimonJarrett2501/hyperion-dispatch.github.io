@@ -131,7 +131,7 @@ Verify each requirement numerically, by scenario or through the interface. Cover
 
 ### Fleet, camera and sound · release 9
 
-**F05–F07** Apply the multipliers to the total count per class from the release 8 generator and round to the nearest integer, with halves rounded up. The rebalance for a new shift is as follows.
+**F05–F07** Apply the multipliers to the total count per class from the release 8 generator and round to the nearest integer, with halves rounded up. The following base totals precede catalogue expansions and the Helios reinforcement in F10.
 
 | Class | Multiplier | Previous | Revised | Capacity |
 |---|---:|---:|---:|---:|
@@ -149,6 +149,8 @@ Apply home port, specialization, class compatibility and berth limits. An AET or
 **F08** To deliver to a surface, Hermes needs a free berth for a servicing AET or a suitable shuttle aboard. Each AET carries up to 40 units per trip. The rest waits in orbit. Close the request and pay the reward once the receiving warehouse has the full quantity. Helios accepts direct deliveries.
 
 **F09** Autonomous planning checks that the cargo fits and limits shuttle collection by available berths and capacity remaining after loading.
+
+**F10** Helios has 32 registered ships, including 18 AETs, 10 Hermes liners, two Karakum tankers and two Sayan liners. Autonomous dispatch from the station stops when only 24 free ships remain. The dispatcher can still issue orders. In a new shift each oil world has two Karakums. Sayan liners concentrate at ore, ice and salt producers. Industrial, agricultural and urban ports receive extra AETs and Hermes liners. Garrisons receive more military ships. When an existing shift loads, Helios receives reinforcements once. Unused ships relocate in batches on one-time transfer flights. Active orders and cargo remain intact.
 
 **V01** Right-click clears selection and stops tracking. Suppress the browser context menu in interactive panels. Preserve position in the map’s frame, orientation and scale. Tracking preserves physical scale when switching between kilometers and light-years. Back and Forward, left of the map levels, restore the view, system, body, ship and camera settings. A new action after Back branches the history.
 
@@ -168,7 +170,7 @@ Apply home port, specialization, class compatibility and berth limits. An AET or
 
 **E11** At initialization or once on upgrading a save, add 3,100–4,700 units to stocks of locally produced materials and 160–480 to other material stocks. Use a reproducible variation per port and commodity. Production can replenish material stocks to 5,500. E13 sets batch sizes for nine world types. Helios requests 80–280 units of fuel and 32 of provisions. Preserve consumption rates.
 
-**U10** Stop search matches partial names of planets, moons and the station. Enter adds the selected port. Preserve stop order. Clicking a body name copies the full name, including letters and numbers, while retaining the control’s usual action.
+**U10** Stop search matches partial names of planets, moons and the station. Enter adds the selected port. Preserve stop order. Hovering over or selecting a body in the terminal leaves the clipboard unchanged. Use the name buttons in the Fleet and Requests tables to copy a name.
 
 **U11** In fullscreen, clicking or dragging the right-hand tab reveals the same dispatch console. Worlds, map search, origin, destination and stops share a system, planet and moon catalog. Sort systems by distance from the camera anchor when opened. Show one colored dot per inhabited world, including moons. Empty systems have no dots. Only spaceports can be route points.
 
@@ -184,7 +186,7 @@ Apply home port, specialization, class compatibility and berth limits. An AET or
 
 **U12** For a loaded ship, rank systems with at least one port requesting cargo from its hold first. Measure distance from the ship to the closest matching body or, for systems without demand, to the nearest star in each system. Include open requests and deliveries assigned to this ship. Evacuation pickups do not create demand for incoming personnel. Rank before pagination and include multiple stars and moons.
 
-**U13** Place RU / EN above the Dispatcher / Observer selector on the right and in the fullscreen map header. Preserve the active flight, selection, camera, plan, filters and expanded catalog branches when switching. Store the language separately from the shift. Localize labels, notifications, past log entries, units and plurals. Search accepts both languages and clicking copies the displayed name. Use AET for СКАТ in English and the registry’s Latin spellings for other ships. IDs, letter designators, route codes and ledger codes are shared across languages.
+**U13** Place RU / EN above the Dispatcher / Observer selector on the right and in the fullscreen map header. Preserve the active flight, selection, camera, plan, filters and expanded catalog branches when switching. Store the language separately from the shift. Localize labels, notifications, past log entries, units and plurals. Search accepts both languages. Copy buttons use the displayed language. Use AET for СКАТ in English and the registry’s Latin spellings for other ships. IDs, letter designators, route codes and ledger codes are shared across languages.
 
 **L10** At the start of a new shift, every Sayan and Karakum at a world matching its specialization awaits orders in a stable high orbit with 600 units of local cargo. When an older shift is opened for the first time, idle ships and ships ascending automatically are placed in orbit and topped up from local stock, subject to occupied berths and cargo already aboard. Active flights and docking operations continue. Subsequent returns follow L09.
 

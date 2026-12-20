@@ -1,12 +1,12 @@
 import {createTutorial} from './tutorial.mjs?v=fa9e38dd';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
-import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
-import {CAPACITY} from './engine/fleet.mjs';
+import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
+import {CAPACITY} from './engine/fleet.mjs?v=45f638fa';
 import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs';
 import {bindTimeControls,bindFullscreen,vesselClickAction} from './controls.mjs';
 import {axisCoordinates} from './engine/axes.mjs';
 import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
-import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs';
+import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs?v=1a44da20';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
 import {Plot} from './map.mjs?v=90b05b6a';
 import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs?v=377c95c8';
@@ -77,7 +77,7 @@ function notify(m){notice=m;setText($('message'),eventText(m));}
 function showSaveState(m){saveState=m;setText($('saveState'),msg(m));}
 const portName=id=>nameOf(w.portMap.get(id)?.name||'—');
 const portSearch=id=>bothNames(w.portMap.get(id)?.name||'');
-const portLink=id=>'<button type="button" class="portName" data-body-name="'+esc(portName(id))+'" title="'+msg('Скопировать название')+'">'+esc(portName(id))+'</button>';
+const portLink=id=>u.tab==='console'?esc(portName(id)):'<button type="button" class="portName" data-body-name="'+esc(portName(id))+'" title="'+msg('Скопировать название')+'">'+esc(portName(id))+'</button>';
 function setMarkup(el,html){
  if(markupCache.get(el)!==html){el.innerHTML=html;markupCache.set(el,html);}
 }
@@ -106,7 +106,6 @@ function travelHistory(direction){
 function setMap(level,sys=u.sys,body=null){const ws=w.system(sys);
  let target=body||(ws.byId.has(u.body)&&u.body)||ws.bodies[1]?.id||ws.bodies[0].id;
  if(level==='system'&&ws.byId.get(target)?.depth>1)target=ws.byId.get(target).parent;
- for(const body of ws.bodies)if(body.kind!=='star')rememberName(body.name);
  if(level===u.level&&sys===u.sys&&target===u.body&&!u.follow&&!u.mapShip&&!u.mapCleared)return;
  remember();audio.stopLocal();detachShip();Object.assign(u,{level,sys,body:target,focus:null,mapCleared:false});
  plot.zoom=1;sim.activeSystem=level==='sector'?null:sys;plot.draw();render();
@@ -136,7 +135,6 @@ function starInfo(star){
 function bodyInfo(id=u.body){
  const sys=w.system(u.sys),b=sys.byId.get(id);
  if(!b)return;
- for(const body of sys.bodies)if(body.kind!=='star')rememberName(body.name);
  if(b.kind==='star')return starInfo(sys.star);
  const port=w.portMap.get(id),stock=sim.s.ports[id],station=b.kind==='station';
  const requests=sim.s.requests.filter(q=>q.port===id&&q.state!=='done');
@@ -201,17 +199,17 @@ function shipDetail(id){
  const designation=language==='en'?cls(x)+' · '+msg(spec[1]):spec[1]+' '+spec[0]+(x.cls==='AET'?' · AET':'');
  let text='<p class="shipIdentity">'+sprite(x,192)+' <b>'+esc(designation)+'</b></p>';
  if(x.cls==='AET')text+='<p class="sub">'+msg('СКоростной Аэрокосмический Транспортник · Aerospace Express Transporter')+'</p>';
- text+=row('Режим / состояние',esc(x.mode+' · '+stateName(x)))+row('Приписка',portLink(x.home))
+ text+=row('Режим / состояние',esc(x.mode+' · '+stateName(x)))+row('Приписка',esc(portName(x.home)))
   +row('FTL',fmt(spec[2],4)+' '+msg('св. лет/с'))
   +row(x.cls==='KARAKUM'||x.cls==='SAYAN'?'Манёвр при текущей загрузке':'Штатный манёвр',duration(secondsFor(x)))
   +row('Манёвр у «Гелиоса»',duration(secondsFor(x,w.portMap.get('sol:helios'))));
  const flight=x.host?sim.getShip(x.host)?.job:x.job;
- if(flight)text+=row('Текущий курс',portLink(flight.to));
+ if(flight)text+=row('Текущий курс',esc(portName(flight.to)));
  text+=row('Свободно / вместимость',sim.free(x)+' / '+quantity(CAPACITY[x.cls],'units'));
  text+=row('Грузы и услуги',cargoKinds(x.cls).map(good).join(', '));
  if(spec[4])text+=row('Носитель',dockedCount(x,'AET')+' / '+dockedCount(x,'MANTA'))+row('Совместимость',spec[5].map(className).join(' / '));
  if(x.host)text+=row('На борту',esc(x.host));
- if(x.interruptedRoute)text+=row('После расстыковки',portLink(x.interruptedRoute.to));
+ if(x.interruptedRoute)text+=row('После расстыковки',esc(portName(x.interruptedRoute.to)));
  const manifest=x.job?.cargo||x.interruptedRoute?.cargo;
  if(manifest)text+=row('Груз',good(manifest.kind)+' × '+fmt(manifest.qty));
  for(const [kind,qty] of Object.entries(x.hold||{}))text+=row('Запас в трюме',good(kind)+' × '+fmt(qty));
@@ -316,14 +314,6 @@ function requestDistance(ly){
  if(ly<.01)return fmt(au,3)+' '+msg('а.е.');
  return fmt(ly,3)+' '+msg('св. л.');
 }
-const knownBodyNames=new Set();
-let longestName=0;
-function rememberName(name){
- if(!name||knownBodyNames.has(name))return;
- const en=englishName(name);
- knownBodyNames.add(name);knownBodyNames.add(en);
- longestName=Math.max(longestName,name.length,en.length);
-}
 let copyTimeout;
 function copyFeedback(message){
  const status=$('copyFeedback');
@@ -343,40 +333,6 @@ async function copyBodyName(name){
   }
  }catch{copyFeedback(msg('Буфер обмена недоступен.'));return;}
  copyFeedback(msg('Скопировано')+' · '+name);
-}
-function copyClickedName(event){
- const target=event.target;
- if(!document.getSelection()?.isCollapsed)return;
- if(target.id==='map'){
-  for(const label of document.querySelectorAll('.mapText [data-body-name]')){
-   const r=label.getBoundingClientRect();
-   if(event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom){copyBodyName(label.dataset.bodyName);break;}
-  }
-  return;
- }
- if(target.closest('input,textarea,select,option,canvas'))return;
- const label=target.closest('[data-body-name]');
- if(label){copyBodyName(label.dataset.bodyName);return;}
- const single=target.textContent?.trim();
- if(knownBodyNames.has(single)){copyBodyName(single);return;}
- // In event messages the name shares a text node with other information.
- const {clientX:x,clientY:y}=event,pos=document.caretPositionFromPoint?.(x,y);
- const caret=pos?null:document.caretRangeFromPoint?.(x,y);
- const node=pos?.offsetNode||caret?.startContainer,offset=pos?.offset??caret?.startOffset;
- if(node?.nodeType!==Node.TEXT_NODE||!target.contains(node))return;
- const text=node.data,word=/[\p{L}\p{N}_-]/u;
- for(let start=Math.max(0,offset-longestName);start<=offset;start++){
-  if(start&&word.test(text[start-1]))continue;
-  for(let end=Math.min(text.length,start+longestName);end>=Math.max(start+1,offset);end--){
-   if(end<text.length&&word.test(text[end]))continue;
-   const name=text.slice(start,end);
-   if(!knownBodyNames.has(name))continue;
-   const range=document.createRange();range.setStart(node,start);range.setEnd(node,end);
-   if([...range.getClientRects()].some(r=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)){
-    copyBodyName(name);return;
-   }
-  }
- }
 }
 function bindDrawer(){
  const panel=$('mapPanel'),grip=$('drawerGrip'),content=$('drawerContent'),aside=document.querySelector('aside.dispatch');
@@ -453,10 +409,10 @@ function openRequest(id,candidates){
   '<button class="row" data-act="assignReq" data-id="'+q.id+'|'+ship.id+'">'+esc(ship.id+' · '+cls(ship))+
   '<small>'+esc(portName(ship.port))+' · '+requestDistance(distance)+'</small></button>'
  ).join('');
- modal(msg('Запрос')+' '+q.id,'<p>'+portLink(q.port)+'</p>'+
+ modal(msg('Запрос')+' '+q.id,'<p>'+esc(portName(q.port))+'</p>'+
   row('Груз / услуга',q.evacuation?msg('Эвакуация личного состава'):good(q.kind))+
   row('Доставлено / объём',fmt(q.delivered||0)+' / '+fmt(q.qty))+
-  (q.evacuation?row('Пункт эвакуации',q.refuge?portLink(q.refuge):msg('Ближайший урбанизированный мир')):'')+
+  (q.evacuation?row('Пункт эвакуации',q.refuge?esc(portName(q.refuge)):msg('Ближайший урбанизированный мир')):'')+
   row('Срок',clock(q.deadline))+row('Вознаграждение',quantity(q.reward,'units'))+
   row('Состояние',msg(q.state==='reserved'?'Забронирован':requestStates[q.state]))+
   (q.state==='open'?'<h3>'+msg('Доступные суда · ближайшие к заказчику')+'</h3><div class="listbox">'+
@@ -721,12 +677,10 @@ export async function init(sound,progress){
  await progress(50);
  w=createUniverse(sf,pf);
  await progress(70);
- for(const p of w.ports)rememberName(p.name);
- for(const list of w.observed.values())for(const b of list)rememberName(b.name);
  catalogEntries=buildCatalog(w,PROFILES,GOODS);
  const current=matchesCatalog(saveData,w)?saveData:null;
  if(saveData&&!current)await archiveShift(saveData);
- sim=new Simulation(w,current?.engine,current?.ui.request);
+ sim=new Simulation(w,current?.engine,current?.ui.request,current?.ui.ship);
  u=current?.ui||{tab:'console',level:'sector',sys:'sol',body:w.ports[0].id,origin:w.ports[0].id,dest:w.ports[1].id,ship:'D0001',route:'DIRECT',request:null,queue:[],focus:null,follow:false,layers:{orbits:true,prediction:true,spheres:true,auto:true,traffic:true,shortage:false,load:false,classes:Object.fromEntries(KEYS.map(c=>[c,true]))}};
  u.layers.systems=systemLayers(u.layers.systems);
  if(u.request&&!sim.s.requests.some(q=>q.id===u.request))u.request=null;
@@ -784,8 +738,10 @@ export async function init(sound,progress){
   if(!u.mapCleared){remember();detachShip();u.mapCleared=true;plot.draw();render();}
  });
  $('mapBack').onclick=()=>travelHistory('back');$('mapForward').onclick=()=>travelHistory('forward');
- document.addEventListener('click',copyClickedName,true);
- document.addEventListener('change',e=>{if(['nextPort','origin','destination'].includes(e.target.id)&&e.target.value)copyBodyName(portName(e.target.value));},true);
+ $('tableContent').addEventListener('click',e=>{
+  const button=e.target.closest('button.portName');
+  if(button&&document.getSelection()?.isCollapsed)copyBodyName(button.dataset.bodyName);
+ });
  document.addEventListener('click',e=>{const a=e.target.closest('[data-act]'),b=e.target.closest('[data-tab]');if(a){try{action(a.dataset.act,a.dataset.id);}catch(err){notify(err.message);}}if(b)setTab(b.dataset.tab);});
  $('closeDialog').onclick=()=>$('dialog').close();$('dialog').addEventListener('click',e=>{if(e.target===$('dialog'))$('dialog').close();});
  $('dialogBody').onchange=e=>{if(e.target.dataset.layer)u.layers[e.target.dataset.layer]=e.target.checked;if(e.target.dataset.class)u.layers.classes[e.target.dataset.class]=e.target.checked;

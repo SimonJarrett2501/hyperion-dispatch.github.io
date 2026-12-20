@@ -1,4 +1,4 @@
-import {createTutorial} from './tutorial.mjs?v=fa9e38dd';
+import {createTutorial,tipsAtBody} from './tutorial.mjs?v=c2a5f0ae';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs?v=45f638fa';
@@ -49,7 +49,7 @@ export function refreshLanguage(){
  if(u.tab==='console')plot.draw();
  tutorial?.show();
 }
-let audio,tutorial;
+let audio,tutorial,tipBeforeBody;
 const views=new ViewHistory();
 const slot=new URLSearchParams(location.search).get('shift')==='9'?'current-v9':'current';
 const localSlot=slot==='current'?'hyperion-shift':'hyperion-shift-v9';
@@ -136,6 +136,7 @@ function bodyInfo(id=u.body){
  const sys=w.system(u.sys),b=sys.byId.get(id);
  if(!b)return;
  if(b.kind==='star')return starInfo(sys.star);
+ if(tipBeforeBody?.(id))return;
  const port=w.portMap.get(id),stock=sim.s.ports[id],station=b.kind==='station';
  const requests=sim.s.requests.filter(q=>q.port===id&&q.state!=='done');
  const data=[];
@@ -207,7 +208,8 @@ function shipDetail(id){
  if(flight)text+=row('Текущий курс',esc(portName(flight.to)));
  text+=row('Свободно / вместимость',sim.free(x)+' / '+quantity(CAPACITY[x.cls],'units'));
  text+=row('Грузы и услуги',cargoKinds(x.cls).map(good).join(', '));
- if(spec[4])text+=row('Носитель',dockedCount(x,'AET')+' / '+dockedCount(x,'MANTA'))+row('Совместимость',spec[5].map(className).join(' / '));
+ if(spec[4])text+=row('Носитель',dockedCount(x,'AET')+' / '+dockedCount(x,'MANTA'))+row('Совместимость',spec[5].map(className).join(' / '))+
+  row(language==='en'?'Berths taken or reserved / total':'Места заняты или забронированы / всего',(x.aboard.length+x.reservations.length)+' / '+spec[4]);
  if(x.host)text+=row('На борту',esc(x.host));
  if(x.interruptedRoute)text+=row('После расстыковки',esc(portName(x.interruptedRoute.to)));
  const manifest=x.job?.cargo||x.interruptedRoute?.cargo;
@@ -780,9 +782,50 @@ export async function init(sound,progress){
 }
 
 function startClock(){
+ const seen=new Set(),key=kind=>'hyperion-'+kind+'-briefed';
+ for(const kind of ['liner','hermes']){
+  try{if(localStorage.getItem(key(kind)))seen.add(kind);}catch{}
+ }
+ const viewed=()=>u.level!=='sector'&&!u.mapCleared?u.body:null;
+ let body=viewed(),origin=u.origin;
+ function checkLiner(openBody){
+  if(tutorial||seen.size===2||u.tab!=='console'||(!openBody&&$('dialog').open))return;
+  const current=viewed();
+  const port=openBody||(body!==current&&current)||(origin!==u.origin&&u.origin);
+  body=current;origin=u.origin;
+  if(!port)return;
+  const queue=tipsAtBody(sim,port,seen);
+  if(!queue.length)return;
+  if($('dialog').open)$('dialog').close();
+  function showNext(){
+   const candidate=queue.shift();
+   if(!candidate){
+    prev=performance.now();
+    if(openBody)bodyInfo(openBody);
+    return;
+   }
+   const {kind,ship}=candidate;
+   const cargo=(ship.bulk?.qty||0)+Object.values(ship.hold||{}).reduce((n,q)=>n+q,0);
+   tutorial=createTutorial({
+    tip:{kind,ship,full:cargo>=CAPACITY[ship.cls],icon:vesselSprite,caption:()=>ship.id+' · '+cls(ship)+' · '+portName(ship.port)},
+    finish(){
+     seen.add(kind);
+     try{localStorage.setItem(key(kind),'1');}catch{}
+     tutorial=null;showNext();
+    }
+   });
+   tutorial.show();
+  }
+  showNext();
+  return true;
+ }
+ tipBeforeBody=checkLiner;
  const setSpeed=n=>{if(rate!==n){rate=n;render();}};bindTimeControls(window,document,$('speed'),setSpeed);
  let prev=performance.now(),paint=prev,updated=prev,written=prev,dirty=true,second=-1;
- function frame(now){const elapsed=(now-prev)/1000;prev=now;if(elapsed>0&&sim.advance(elapsed*rate))dirty=true;
+ function frame(now){
+  if(!tutorial)checkLiner();
+  if(tutorial){prev=now;requestAnimationFrame(frame);return;}
+  const elapsed=(now-prev)/1000;prev=now;if(elapsed>0&&sim.advance(elapsed*rate))dirty=true;
   const t=Math.floor(sim.s.t);
   if(t!==second){setText($('clock'),clock(t));second=t;}
   if(now-paint>130){if(u.tab==='console')plot.draw();paint=now;}

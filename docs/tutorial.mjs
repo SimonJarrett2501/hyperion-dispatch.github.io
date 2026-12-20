@@ -1,5 +1,5 @@
 import {language,msg,numberLocale} from './locale.mjs';
-import {GOODS} from './engine/world.mjs';
+import {GOODS,CLASSES} from './engine/world.mjs';
 
 const tr=(ru,en)=>language==='en'?en:ru;
 const plural=new Intl.PluralRules('ru');
@@ -39,7 +39,7 @@ const screens=[
  ['Запросы','Здесь миры запрашивают снабжение и помощь с эвакуацией.','Review requests for supplies and evacuations.'],
  ['Журнал','Здесь записаны приказы, события смены и операции по счёту отдела.','Review orders, shift events and the department’s finances.']
 ];
-const steps=['welcome','tabs','requests','urgent','ship','load','route','send','speed','complete'];
+const briefingSteps=['welcome','tabs','requests','urgent','ship','load','route','send','speed','complete'];
 const $=id=>document.getElementById(id);
 const rect=node=>node.getBoundingClientRect();
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
@@ -62,27 +62,50 @@ function limitInput(root,allowed,signal){
  }
 }
 
-export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,duration,finish}){
+// One entry per lesson, regardless of ship selection or registry order.
+export function tipsAtBody(sim,port,seen){
+ if(!port||seen.size===2)return [];
+ const present=sim.s.ships.filter(x=>x.port===port&&!x.host);
+ const liner=present.find(x=>(x.cls==='KARAKUM'||x.cls==='SAYAN')&&x.phase==='orbit'&&x.orbitScale&&!x.job);
+ const hermes=present.find(x=>x.cls==='HERMES'&&(x.phase==='orbit'||x.phase==='idle'));
+ return [{kind:'liner',ship:liner},{kind:'hermes',ship:hermes}].filter(t=>t.ship&&!seen.has(t.kind));
+}
+
+export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,duration,finish,tip}){
+ const steps=!tip?briefingSteps:tip.kind==='hermes'?['hermes','dock']:['liner','stops'];
  const card=$('tour'),text=$('tourText'),next=$('tourNext'),skip=$('tourSkip');
  const veil=$('tourVeil'),pointer=$('tourPointer'),dialog=$('dialog');
- let step='welcome',lesson,controller,targets=[],anchor,draft=0;
+ let step=steps[0],lesson,controller,targets=[],anchor,draft=0;
+ const panel=$('mapPanel'),drawer=$('drawerContent'),grip=$('drawerGrip');
+ const previousFocus=document.activeElement,drawerHidden=drawer.hidden;
+ const expanded=()=>panel.classList.contains('expanded');
+ function positionOverlay(){
+  const parent=expanded()?panel:document.body;
+  if(card.parentElement!==parent)parent.append(veil,pointer,card);
+  if(step==='stops'&&expanded()&&drawer.hidden)grip.click();
+ }
  function clear(){
   controller?.abort();
-  if(card.parentElement!==document.body)document.body.append(card);
+  if(!tip&&card.parentElement!==document.body)document.body.append(card);
+  if(tip){veil.classList.remove('cutout');veil.removeAttribute('style');}
   dialog.classList.remove('tourRequest');
   for(const el of targets)el.classList.remove('tourLit','tourFrame');
   targets=[];anchor=null;pointer.hidden=true;
  }
  function end(){
   clear();
-  if(dialog.open)dialog.close();
+  if(tip){
+   if(card.parentElement!==document.body)document.body.append(veil,pointer,card);
+   if(drawerHidden&&!drawer.hidden)grip.click();
+   if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+  }else if(dialog.open)dialog.close();
   card.hidden=veil.hidden=true;
   skip.onclick=next.onclick=null;
   document.documentElement.classList.remove('tourActive');
   finish();
  }
  function advance(){
-  if(step==='complete')return end();
+  if(step===steps.at(-1))return end();
   if(step==='requests'){
    lesson=findLesson(sim);
    if(!lesson){end();setTab('requests');return;}
@@ -103,6 +126,10 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   let left=(w-width)/2,top=(h-card.offsetHeight)/2;
   if(anchor){
    const a=rect(anchor);
+   if(step==='stops'){
+    veil.classList.add('cutout');
+    Object.assign(veil.style,{left:(a.left-5)+'px',top:(a.top-5)+'px',width:(a.width+10)+'px',height:(a.height+10)+'px'});
+   }
    const bounds=targets.map(rect),first=Math.min(...bounds.map(t=>t.top)),last=Math.max(...bounds.map(t=>t.bottom));
    const edge=Math.min(...bounds.map(t=>t.left));
    const side=['load','route','send'].includes(step)&&edge>=width+gap+pad;
@@ -116,7 +143,7 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
     const under=below>=card.offsetHeight||below>=above;
     card.style.maxHeight=Math.max(80,under?below:above)+'px';
     top=under?last+offset:first-offset-card.offsetHeight;
-    if(['requests','urgent','speed'].includes(step)){
+    if(['requests','urgent','speed','stops'].includes(step)){
      pointer.hidden=false;
      pointer.classList.toggle('down',!under);
      pointer.style.left=(a.left+a.width/2)+'px';
@@ -134,7 +161,11 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
    if(rect(anchor).bottom>rect(dialog).bottom-8)dialog.scrollTop+=rect(anchor).bottom-rect(dialog).bottom+12;
    return;
   }
-  if(!anchor){window.scrollTo(0,0);place();return;}
+  if(tip)positionOverlay();
+  if(!anchor){if(!tip)window.scrollTo(0,0);place();return;}
+  if(tip&&expanded()){
+   anchor.scrollIntoView({block:'center',inline:'nearest'});place();return;
+  }
   const h=window.innerHeight;
   card.style.maxHeight=(h-24)+'px';
   const start=Math.min(...targets.map(t=>rect(t).top)),bottom=Math.max(...targets.map(t=>rect(t).bottom));
@@ -152,14 +183,15 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   document.documentElement.classList.add('tourActive');
   text.replaceChildren();
   const q=lesson?.q;
+  if(tip)positionOverlay();
   const allow=[card];
   const number=steps.indexOf(step)+1;
   $('tourIndex').textContent=String(number).padStart(2,'0')+' / '+steps.length;
-  $('tourProgress').style.setProperty('--step',number);
+  $('tourProgress').style.setProperty('--step',number*10/steps.length);
   $('tourOffice').textContent=tr('ЦВКЛ','TsVKL');
   next.hidden=['urgent','ship','load','send'].includes(step);
   next.textContent=['welcome','requests'].includes(step)?tr('ПРОДОЛЖИТЬ','CONTINUE'):tr('ОК','OK');
-  skip.hidden=step==='complete';skip.textContent=tr('ПРОПУСТИТЬ','SKIP');
+  skip.hidden=Boolean(tip)||step==='complete';skip.textContent=tr('ПРОПУСТИТЬ','SKIP');
   const line=(ru,en)=>element(text,'p',tr(ru,en));
   const title=(ru,en)=>element(text,'h2',tr(ru,en));
   function mark(el,frame=true){
@@ -170,7 +202,43 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
    anchor=button;allow.push(button);
    button.addEventListener('click',e=>{e.stopPropagation();advance();},{signal});
   }
-  if(step==='welcome'){
+  function pictures(keys,highlight){
+   const ships=element(text,'div','','tourLiners');
+   for(const key of keys){
+    const active=key===highlight,figure=element(ships,'figure','',active?'current':'');
+    const image=element(figure,'img','');
+    image.alt='';image.src=tip.icon(key,active);
+    element(figure,'figcaption',msg(CLASSES[key][0]));
+   }
+  }
+  if(step==='hermes'){
+   element(text,'h3',tip.caption());
+   line('Этот корабль не может садиться на планету из-за своей конструкции, зато может нести целых четыре челнока или корвета на себе.',
+    'The Hermes cannot land on a planet because of its design, but it can carry up to four shuttles or corvettes.');
+   line('Кроме того, его можно забить под завязку челноками и выгружать их, если нужно доставить как можно больше грузов за короткое время.',
+    'When you need to deliver a lot of cargo quickly, fill its bays with loaded shuttles and release them at the destination.');
+   pictures(['HERMES'],'HERMES');
+  }else if(step==='dock'){
+   element(text,'h3',tr('СТЫКОВКА','DOCKING'));
+   line('Выбрав челнок или корвет, кликните по «Гермесу» или любому другому носителю, чтобы пристыковать его. Совместимость и вместимость указаны в карточке носителя.',
+    'Select a shuttle or corvette, then click the Hermes or another carrier to dock. Check the carrier’s card for compatible craft and capacity.');
+   pictures(['AET','MANTA']);
+  }else if(step==='liner'){
+   const {ship,full,caption}=tip;
+   element(text,'h3',caption());
+   line(full?'Этот корабль уже полностью загружен и покинул планету, дабы не пришлось ждать взлёта. Бригада всё сделала за вас.':
+    'Этот корабль уже взял груз и вышел на дальнюю орбиту. Ждать взлёта не придётся.',
+    full?'This ship is fully loaded and has already left the surface. The ground crew took care of everything, so you don’t have to wait for liftoff.':
+    'This ship has already picked up cargo and moved to high orbit. You won’t have to wait for liftoff.');
+   line('Учтите, что чем больше загружены данные лайнеры, тем дольше у них проходят взлёт и посадка! Старайтесь разгрузить эти корабли по максимуму на первых остановках.',
+    'The heavier the load, the longer these liners take to launch and land. Unload as much cargo as possible at the first few stops.');
+   pictures(['KARAKUM','SAYAN'],ship.cls);
+  }else if(step==='stops'){
+   anchor=$('operations').querySelector('[data-act="stops"]');
+   targets.push(anchor);
+   line('Остановки можно распланировать вот здесь. Рекомендуется приоритезировать самые загруженные запросы.',
+    'Plan your stops here. Give priority to requests for the largest amounts of cargo.');
+  }else if(step==='welcome'){
    title('ПРИВЕТСТВУЕМ, ДИСПЕТЧЕР!','WELCOME, DISPATCHER!');
    line('ВЫ БЫЛИ ПОВЫШЕНЫ В ДОЛЖНОСТИ ДО РУКОВОДИТЕЛЯ ОТДЕЛА ЦЕНТРАЛЬНОГО СЕКТОРА ЦВКЛ.',
     'YOU HAVE BEEN PROMOTED TO HEAD OF THE CENTRAL SECTOR DEPARTMENT AT TsVKL.');
@@ -254,6 +322,12 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   card.scrollTop=0;
   (next.hidden?anchor:next).focus({preventScroll:true});
   align();
+  if(tip){
+   const observer=new MutationObserver(()=>requestAnimationFrame(()=>{if(!signal.aborted)show();}));
+   observer.observe(panel,{attributes:true,attributeFilter:['class']});
+   signal.addEventListener('abort',()=>observer.disconnect());
+   drawer.addEventListener('scroll',place,{passive:true,signal});
+  }
   window.addEventListener('resize',align,{signal});
   window.visualViewport?.addEventListener('resize',align,{signal});
   window.addEventListener('scroll',place,{passive:true,signal});

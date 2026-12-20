@@ -114,3 +114,17 @@ tr.tourFrame .pick,.nav button.tourLit:not(#speed){color:var(--mint);font-weight
  }
 }
 body>#tour #tourActions{position:sticky;bottom:0;background:var(--bg)}
+
+/* A transparent opening also works inside the fullscreen drawer's stacking context. */
+#tourVeil.cutout{inset:auto;background:transparent;border:2px solid var(--mint);box-shadow:0 0 0 200vmax rgb(0 0 0 / .78);box-sizing:border-box}
+#tour:is([data-step=liner],[data-step=stops],[data-step=hermes],[data-step=dock]) #tourProgress{
+ mask:linear-gradient(to right,black calc(50% - 2px),transparent calc(50% - 2px) calc(50% + 2px),black calc(50% + 2px))
+}
+#tour:is([data-step=liner],[data-step=hermes],[data-step=dock]){width:min(36rem,calc(100% - 24px))}
+#tour:is([data-step=liner],[data-step=stops],[data-step=hermes],[data-step=dock]) #tourActions{justify-content:center;position:sticky;bottom:0;background:var(--bg)}
+.tourLiners{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin-top:1rem}
+.tourLiners figure{margin:0;padding:.65rem .4rem .4rem;border:1px solid var(--grid);text-align:center;color:var(--mint)}
+.tourLiners .current{border-color:var(--ochre);color:var(--ochre)}
+.tourLiners img{display:block;width:100%;height:clamp(4rem,17dvh,9rem);object-fit:contain;margin-bottom:.4rem}
+.tourLiners figcaption{font-weight:bold;text-transform:uppercase;letter-spacing:.06em}
+.tourLiners figure:only-child{grid-column:1/-1}

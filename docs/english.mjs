@@ -1,5 +1,12 @@
 // Russian source labels double as keys. Engine data and route codes stay language-independent.
 export const labels = {
+  "Взлёт": "Liftoff",
+  "Орбитальная погрузка": "Orbital loading",
+  "Погрузка завершена": "Loading complete",
+  "Вылет к носителю": "Departing for carrier",
+  "Идёт орбитальная погрузка.": "Orbital loading in progress.",
+  "Нет свободных СКАТов на поверхности.": "No free AETs on the surface.",
+  "Проверьте запас, вместимость и наличие свободных СКАТов.": "Check stock, capacity and AET availability.",
   "Гиперион — Межзвёздные перелёты": "Hyperion — Interstellar Dispatch",
   "ГИПЕРИОН": "HYPERION",
   "Загрузка терминала": "Loading terminal",

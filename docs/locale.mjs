@@ -1,4 +1,4 @@
-import {labels} from './english.mjs';
+import {labels} from './english.mjs?v=1e57c52d';
 import {solarNames} from './engine/world.mjs';
 
 export let language='ru';

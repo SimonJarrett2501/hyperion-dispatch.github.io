@@ -1,3 +1,4 @@
+import {renderOrbital,tickOrbital} from './orbital.mjs?v=432fd0ce';
 import {createTutorial,tipsAtBody} from './tutorial.mjs?v=c2a5f0ae';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
@@ -6,9 +7,9 @@ import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs'
 import {bindTimeControls,bindFullscreen,vesselClickAction} from './controls.mjs';
 import {axisCoordinates} from './engine/axes.mjs';
 import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
-import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs?v=1a44da20';
+import {Simulation,CONFIG,isIdle,phaseName,secondsFor,requestLoad} from './engine/sim.mjs?v=cec915b2';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
-import {Plot} from './map.mjs?v=90b05b6a';
+import {Plot} from './map.mjs?v=931a594d';
 import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs?v=377c95c8';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n.toLocaleString(numberLocale,{maximumFractionDigits:d});
@@ -226,6 +227,8 @@ function shipDetail(id){
  modal(msg('Борт')+' '+id,text);
 }
 function stateName(x){
+ if(x.job?.lift)return language==='en'?'Orbital loading':'Орбитальная погрузка';
+ if(x.job?.releasing||x.job?.offload)return language==='en'?'Unloading':'Разгрузка';
  if(x.job?.staging)return msg('Подъём на дальнюю орбиту');
  if(x.phase==='orbit'&&x.orbitScale)return msg('Дальняя орбита · ожидает приказа');
  if(x.phase==='arrive'&&sim.p(x.job.to).profile==='station')return msg('Заход на швартовку');
@@ -240,7 +243,7 @@ const cargoAliases={ice:'техническая вода техвода тех. 
 const requestStates={open:'Открыт',reserved:'Назначен',done:'Выполнен'};
 function reqRow(q){
  return tr([btn('request',q.id,q.id),portLink(q.port),good(q.kind)+(q.evacuation?' · '+msg('эвакуация'):''),
-  fmt(q.qty),esc(msg(q.priority)),clock(q.deadline),msg(requestStates[q.state])]);
+  (q.delivered&&q.state!=='done'?fmt(q.delivered)+' / ':'')+fmt(q.qty),esc(msg(q.priority)),clock(q.deadline),msg(requestStates[q.state])]);
 }
 function tableControls(reset=true){
  const titles={fleet:'Реестр флота',requests:'Запросы миров',log:'Журнал смены',worlds:'Миры и космопорты'};
@@ -364,14 +367,16 @@ function openDirectory(kind){
   '<input id="catalogSearch" type="search" autocomplete="off" placeholder="'+msg('Система, планета или спутник')+'"></label><div class="catalogScroll" id="directory"></div>'+
   (stops?btn('clearStops','Очистить'):''));
  const input=$('catalogSearch'),root=$('directory'),ship=selectedShip();
- const pickups=kind==='destination'?pickupPorts(ship,sim):null;
+ const manifest=ship?.cls==='HERMES'&&ship.aboard.length?
+  {...ship,hold:Object.fromEntries(cargoKinds(ship.cls).map(k=>[k,sim.freight(ship,k)]))}:ship;
+ const pickups=kind==='destination'?pickupPorts(manifest,sim):null;
  let orders,requestedPorts,origin;
  const distances=new Map();
  function updateRoute(){
   const route=[u.dest,...u.queue];
   orders=stops||kind==='destination'?destinationOrders(sim.s.requests):null;
-  const hold=stops?stopCargo(ship,route,orders):null;
-  requestedPorts=orders?cargoRequests(stops?{hold}:ship,sim.s.requests):null;
+  const hold=stops?stopCargo(manifest,route,orders):null;
+  requestedPorts=orders?cargoRequests(stops?{hold}:manifest,sim.s.requests):null;
   const states=new Map();
   function positionOf(id){
    const {sys,body}=sim.systemPort(id);
@@ -404,11 +409,16 @@ function openDirectory(kind){
  if(stops)$('dialogBody').querySelector('[data-act="clearStops"]').onclick=()=>{u.queue=[];updateRoute();};
  updateRoute();
 }
+function shipmentLabel(ship,q){
+ const qty=requestLoad(ship,q),remaining=q.qty-(q.delivered||0);
+ if(qty>=remaining)return '';
+ return language==='en'?qty+' of '+remaining+' this trip':qty+' из '+remaining+' за рейс';
+}
 function openRequest(id,candidates){
  const q=sim.s.requests.find(item=>item.id===id);
  if(!q)return;
  const rows=(candidates??sim.requestCandidates(q)).slice(0,40).map(({ship,distance})=>
-  '<button class="row" data-act="assignReq" data-id="'+q.id+'|'+ship.id+'">'+esc(ship.id+' · '+cls(ship))+
+  '<button class="row" data-act="assignReq" data-id="'+q.id+'|'+ship.id+'">'+esc([ship.id,cls(ship),shipmentLabel(ship,q)].filter(Boolean).join(' · '))+
   '<small>'+esc(portName(ship.port))+' · '+requestDistance(distance)+'</small></button>'
  ).join('');
  modal(msg('Запрос')+' '+q.id,'<p>'+esc(portName(q.port))+'</p>'+
@@ -523,7 +533,7 @@ function renderHold(x){
 function renderServiceLoad(x){
  const field=$('serviceLoad'),input=$('serviceQty'),kind=x&&CLASSES[x.cls][6];
  const show=x&&isService(kind)&&isIdle(x)&&x.port===u.origin&&!x.job&&!x.pair&&!x.host&&!x.reservations.length&&
-  !u.request&&sim.s.mode==='dispatcher'&&(x.phase==='orbit'&&sim.p(x.port).outputs.includes(kind)||kind==='crew'&&sim.openEvacuation(x.port));
+  !u.request&&sim.s.mode==='dispatcher'&&(kind==='crew'&&sim.openEvacuation(x.port));
  field.hidden=!show;
  const key=show?[x.id,x.port,u.dest,kind].join('|'):'';
  if(field.dataset.key!==key){input.value='0';field.dataset.key=key;}
@@ -560,6 +570,10 @@ function operations(x,q){
  if(q){
   const label=q.id+' · '+(q.state==='done'?good(q.kind):orderLabel(q,GOODS))+' · '+msg(requestStates[q.state]).toLowerCase();
   sections.push('<div class="requestLine">'+btn('request',label,q.id)+(u.request?' · '+msg('в плане'):'')+'</div>');
+  if(x&&u.request===q.id&&q.state==='open'){
+   const portion=shipmentLabel(x,q);
+   if(portion)sections.push(row(good(q.kind),portion));
+  }
  }
  sections.push('<div class="opActions">'+btn('stops',msg('Остановки')+(u.queue.length?' · '+u.queue.length:''))+
   (x?btn('telemetry','Телеметрия',x.id):'')+btn('notice','Уведомления')+
@@ -576,7 +590,7 @@ function render(){
  setMarkup($('speed'),'×'+rate+' <kbd>Shift</kbd>');
  setText($('plotSpeed'),rate===1?'':msg('Время')+' ×'+rate);
  const selected=selectedShip();
- sim.loadingShip=u.tab==='console'&&sim.s.mode==='dispatcher'&&!u.shipCleared&&selected?.phase==='idle'?selected.id:null;
+ sim.loadingShip=u.tab==='console'&&sim.s.mode==='dispatcher'&&!u.shipCleared&&selected&&isIdle(selected)?selected.id:null;
  if(u.tab!=='console'){renderTable();return;}
  if(selected&&isIdle(selected)&&!selected.job&&selected.port!==u.origin&&u.mapShip===selected.id){
   u.origin=selected.port;refreshPlans();
@@ -584,6 +598,12 @@ function render(){
  setText($('origin'),portName(u.origin));setText($('destination'),portName(u.dest));
  const x=selectedShip(),choices=sim.s.ships.filter(s=>s.port===u.origin||s.home===u.origin||s.id===u.ship).sort((a,b)=>Number(!isIdle(a))-Number(!isIdle(b)));
  renderHold(x);renderServiceLoad(x);
+ const lifting=renderOrbital(sim,x,u.request&&sim.s.requests.find(q=>q.id===u.request&&q.state==='open'),{
+  duration,notify,refresh(commit){
+   if(commit){refreshPlans();save();plot.draw();}
+   render();
+  }
+ });
  selectOptions($('ship'),choices.map(s=>option(s.id,s.id+' · '+cls(s)+(isIdle(s)&&!s.job?'':' · '+stateName(s)),!shipAtOrigin(s))).join(''),u.ship);
  const activeRoute=x?.job?.ride&&x.job.to===u.dest?x.job.plan:null;
  $('route').disabled=Boolean(activeRoute);
@@ -592,11 +612,11 @@ function render(){
  const plan=plans.find(p=>p.type===u.route&&(!u.carrier||p.carrier===u.carrier))||plans.find(p=>p.type===u.route);
  const opt=plan||{distance:0,total:0,departure:0,arrival:0,ftl:0,docking:0,cost:0};
  setMarkup($('routeReadout'),routeReadout(opt,x));
- const q=sim.s.requests.find(r=>r.id===u.request)||sim.s.requests.find(r=>r.port===u.dest&&r.state==='open'&&!r.evacuation&&(x?.hold?.[r.kind]||x?.bulk?.kind===r.kind||x?.job?.cargo?.kind===r.kind))||sim.s.requests.find(r=>r.port===u.dest&&r.state==='open')||sim.s.requests.findLast(r=>r.port===u.dest);
+ const q=sim.s.requests.find(r=>r.id===u.request)||sim.s.requests.find(r=>r.port===u.dest&&r.state==='open'&&!r.evacuation&&(x&&sim.freight(x,r.kind)||x?.job?.cargo?.kind===r.kind))||sim.s.requests.find(r=>r.port===u.dest&&r.state==='open')||sim.s.requests.findLast(r=>r.port===u.dest);
  setMarkup($('operations'),operations(x,q));
  setMarkup($('alerts'),sim.s.log.slice(-3).reverse().map(e=>'<div><time>'+clock(e.t)+'</time><span>'+esc(eventText(e.text))+'</span></div>').join(''));
  if($('carrierSelect')){$('carrierSelect').value=opt.carrier;$('carrierSelect').onchange=e=>{u.carrier=e.target.value;render();};}
- $('dispatch').disabled=sim.s.mode!=='dispatcher'||!plan||!x||(!isIdle(x)&&x.job?.to===u.dest&&plan.type!=='CARRIER')||Boolean(x.pair)||Boolean(u.request&&(!q||q.id!==u.request||q.state!=='open'||!sim.canLoad(x,q)))||x.phase==='carried'||Boolean(isIdle(x)&&(x.job||x.reservations.length));
+ $('dispatch').disabled=lifting||Boolean(x?.job?.shuttleTask||x?.job?.returningTo)||sim.s.mode!=='dispatcher'||!plan||!x||(!isIdle(x)&&x.job?.to===u.dest&&plan.type!=='CARRIER')||Boolean(x.pair)||Boolean(u.request&&(!q||q.id!==u.request||q.state!=='open'||!sim.canSupplyRequest(x,q)))||x.phase==='carried'||Boolean(isIdle(x)&&(x.job||x.reservations.length));
  setText($('dispatch'),msg(sim.s.mode==='observer'?'Режим наблюдения':x&&!isIdle(x)?'Перенаправить борт':'Отправить борт'));
  const star=w.byId.get(u.sys),body=w.system(u.sys).byId.get(u.body);
  setText($('mapTitle'),msg({sector:'Карта сектора',system:'Карта системы',local:'Орбитальный планшет'}[u.level]));
@@ -827,7 +847,7 @@ function startClock(){
   if(tutorial){prev=now;requestAnimationFrame(frame);return;}
   const elapsed=(now-prev)/1000;prev=now;if(elapsed>0&&sim.advance(elapsed*rate))dirty=true;
   const t=Math.floor(sim.s.t);
-  if(t!==second){setText($('clock'),clock(t));second=t;}
+  if(t!==second){setText($('clock'),clock(t));tickOrbital(selectedShip(),sim.s.t,duration);second=t;}
   if(now-paint>130){if(u.tab==='console')plot.draw();paint=now;}
   const activeShip=selectedShip();
   const movingPlan=u.tab==='console'&&activeShip&&(activeShip.phase==='cruise'||plans.some(p=>p.type==='INTERCEPT'||p.type==='CARRIER'&&!isIdle(activeShip)));

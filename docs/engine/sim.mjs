@@ -1,6 +1,6 @@
 import {CAPACITY,generateRosters,specializeFleet,HELIOS_FLEET} from './fleet.mjs?v=45f638fa';
 import {CLASSES,MILITARY,KEYS,GOODS,canCarry,cargoKinds,canRequest,canSupply,isService,demandQuantity,demandLevel,hash,rng} from './world.mjs';
-import {AU,LY,DAY,TAU,ZERO,add,sub,mul,dist,norm,mix,ephemeris,atGate,parking,approachEntry,localReference,integratedArc,arcAt} from './physics.mjs';
+import {AU,LY,DAY,TAU,ZERO,add,sub,mul,dist,norm,mix,ephemeris,atGate,parking,approachEntry,localReference,integratedArc,arcAt} from './physics.mjs?v=8168a5ca';
 export const CONFIG={opening:180000,allocation:3800,allocationInterval:900,stockUnit:32,bonusFraction:.32,version:5};
 const idle=s=>s.phase==='idle'||s.phase==='orbit';
 export const isIdle=idle;
@@ -11,6 +11,12 @@ const isBulk=cls=>cls==='KARAKUM'||cls==='SAYAN';
 const berthSpace=cls=>cls==='GOLIATH'?0:80;
 export function stockOnBoard(x,kind){
  return (x.bulk?.kind===kind?x.bulk.qty:0)+(x.hold?.[kind]||0);
+}
+// A foundry can ship a factory's metal order in shuttle-sized consignments.
+// Keep the original order and deadline until the last consignment is delivered.
+export function requestLoad(x,q){
+ const remaining=q.qty-(q.delivered||0);
+ return x.cls==='AET'&&q.kind==='metal'?Math.min(CAPACITY.AET,remaining):remaining;
 }
 function occupied(x){
  return berthSpace(x.cls)*x.aboard.length+(x.bulk?.qty||0)+(x.hold?Object.values(x.hold).reduce((a,b)=>a+b,0):0)+(x.job?.cargo?.qty||x.interruptedRoute?.cargo?.qty||0);
@@ -263,6 +269,151 @@ export class Simulation{
   if(x.aboard.length+x.reservations.length>=CLASSES[x.cls][4])return 0;
   return Math.max(0,this.free(x)-80);
  }
+ // Shuttles in DOCK keep their own manifests. Only the hull occupies the hangar.
+ ferries(c){return c.aboard.map(id=>this.getShip(id)).filter(x=>x?.ferryFor===c.id);}
+ freight(c,kind){
+  return stockOnBoard(c,kind)+(c.cls==='HERMES'&&c.aboard.length?this.ferries(c).reduce((n,x)=>n+stockOnBoard(x,kind),0):0);
+ }
+ surfaceShuttle(x,pid){
+  return x.port===pid&&x.cls==='AET'&&x.phase==='idle'&&x.id!==this.loadingShip&&this.canTransfer(x);
+ }
+ liftPlan(c,mode='TRANSFER',cargo={}){
+  if(!c||c.cls!=='HERMES'||c.phase!=='orbit'||c.job||c.pair||c.reservations.length||c.waitingBoard||
+     !['TRANSFER','DOCK'].includes(mode)||station(this.p(c.port)))return null;
+  const p=this.p(c.port),stock=this.s.ports[c.port].stock;
+  const kinds=cargoKinds(c.cls).filter(k=>p.outputs.includes(k));
+  if(!kinds.length)return null;
+  const slots=CLASSES[c.cls][4]-c.aboard.length;
+  const limit=mode==='DOCK'?Math.min(slots,Math.floor(this.free(c)/berthSpace(c.cls))):slots;
+  const team=[];
+  for(const x of this.s.ships){
+   if(team.length>=limit)break;
+   if(this.surfaceShuttle(x,c.port))team.push(x.id);
+  }
+  const capacity=!team.length?0:mode==='DOCK'?team.length*CAPACITY.AET:this.free(c);
+  const available=Object.fromEntries(kinds.map(k=>[k,Math.floor(stock[k])]));
+  const total=Object.values(cargo).reduce((n,q)=>n+q,0);
+  const valid=total>0&&total<=capacity&&Object.entries(cargo).every(([k,q])=>kinds.includes(k)&&Number.isSafeInteger(q)&&q>=0&&q<=available[k]);
+  const flights=Math.ceil(total/CAPACITY.AET),count=Math.min(team.length,flights);
+  const waves=count?Math.ceil(flights/count):0;
+  const seconds=waves*(secondsFor('AET',p)+60)*(mode==='TRANSFER'?2:1);
+  return {mode,team,capacity,available,total,valid,flights,count,waves,seconds};
+ }
+ startLift(id,mode,cargo){
+  this.canAct();
+  return this.beginLift(this.queryShip(id),mode,cargo);
+ }
+ beginLift(c,mode,cargo,flight=null){
+  const plan=this.liftPlan(c,mode,cargo);
+  if(!plan?.valid)throw Error('Проверьте запас, вместимость и наличие свободных СКАТов.');
+  const stock=this.s.ports[c.port].stock;
+  // Reserve the whole manifest once. Subsequent waves draw only from pending.
+  for(const [k,n] of Object.entries(cargo))stock[k]-=n;
+  const lift={mode,pending:{...cargo},team:plan.team.slice(0,plan.count),total:plan.total,loaded:0,
+   wave:0,waves:plan.waves,until:this.s.t+plan.seconds,flight};
+  c.mode=flight?.mode||'ASSIGNED';
+  c.job={from:c.port,to:flight?.to||c.port,lift};
+  if(flight?.request){
+   const q=this.s.requests.find(r=>r.id===flight.request);
+   Object.assign(q,{state:'reserved',holder:c.id,inTransit:requestLoad(c,q)});
+  }
+  this.log('Орбитальная погрузка · '+mode+' · '+plan.total,c);
+  this.launchWave(c);
+  return plan;
+ }
+ launchWave(c){
+  const lift=c.job.lift;
+  lift.wave++;lift.active=0;
+  for(const id of lift.team){
+   const x=this.queryShip(id),hold={};let free=CAPACITY.AET;
+   for(const [kind,left] of Object.entries(lift.pending)){
+    const qty=Math.min(free,left);
+    if(qty){hold[kind]=qty;lift.pending[kind]-=qty;free-=qty;}
+   }
+   if(free===CAPACITY.AET)break;
+   lift.active++;x.hold=hold;
+   if(lift.mode==='DOCK')c.reservations.push(id);
+   this.launchTender(c,x,'load');
+  }
+ }
+ launchTender(c,x,task){
+  x.mode=c.mode;x.job={from:c.port,to:c.port,shuttleTask:task,ride:c.id,boardOrbit:true};
+  x.fromOrbit=false;x.restartAt=null;
+  if(x.ground)x.orbitPhase=Math.atan2(x.ground[1],x.ground[0]);
+  x.entry={dockPhase:c.orbitPhase};
+  this.setPhase(x,'depart',secondsFor(x,this.p(c.port)));
+  this.log('Вылет к носителю · '+c.id,x);
+ }
+ finishWave(c){
+  const lift=c.job.lift;
+  if(--lift.active)return;
+  if(lift.wave<lift.waves){this.launchWave(c);return;}
+  c.job=null;c.mode='AUTONOMOUS';
+  this.log('Погрузка завершена · '+lift.total,c);
+  if(lift.flight){
+   const f=lift.flight,req=f.request?this.s.requests.find(r=>r.id===f.request):f.pickup;
+   this.start(c,f.to,f.mode,req);
+   if(f.mode==='AUTONOMOUS')this.collectTenders(c);
+  }
+ }
+ // Each external port runs its own contact clock. The carrier stays in orbit.
+ shuttleEvent(x){
+  const task=x.job.shuttleTask,c=this.queryShip(x.job.ride),p=this.p(c.port);
+  if(x.phase==='depart'){
+   x.pair=c.id;x.ground=null;
+   this.setPhase(x,'dock',60);
+   this.onSound?.('orbit',c.port,x.id);this.onSound?.('dock',c.port,x.id);
+   this.log('Стыковка с '+c.id,x);return;
+  }
+  if(x.phase==='dock'){
+   if(task==='load'){
+    const lift=c.job.lift;
+    lift.loaded+=Object.values(x.hold).reduce((n,q)=>n+q,0);
+    if(lift.mode==='DOCK'){
+     c.reservations=c.reservations.filter(id=>id!==x.id);
+     c.aboard.push(x.id);x.host=c.id;x.ferryFor=c.id;x.pair=null;x.job=null;
+     this.setPhase(x,'carried',null);this.log('Стыковка завершена · '+c.id,x);
+     this.finishWave(c);return;
+    }
+    c.hold??={};
+    for(const [k,n] of Object.entries(x.hold))c.hold[k]=(c.hold[k]||0)+n;
+    delete x.hold;
+   }else this.transferTender(c,x);
+   this.setPhase(x,'undock',60);this.onSound?.('undock',c.port,x.id);return;
+  }
+  if(x.phase==='undock'){
+   x.pair=null;x.host=null;x.port=c.port;x.job.ride=null;delete x.job.shuttleTask;
+   if(task==='drop'){
+    c.aboard=c.aboard.filter(id=>id!==x.id);delete x.ferryFor;
+   }
+   this.onAppearance?.(c.port,x.id);
+   if(station(p)){this.setPhase(x,'idle',null);this.finish(x);}
+   else{
+    x.entry=parking(p.body,this.s.t,c.orbitPhase);x.fromOrbit=true;
+    if(task==='load')x.job.returningTo=c.id;
+    this.setPhase(x,'arrive',secondsFor(x,p));
+   }
+   if(task==='drop'&&!--c.job.releasing)this.serviceCarrier(c);
+   if(task==='unload'){delete c.job.offload;this.serviceCarrier(c);}
+  }
+ }
+ releaseFerries(c,team){
+  c.job.releasing=team.length;
+  const order=c.job.ferryOrder;
+  for(const x of team){
+   x.job={from:c.port,to:c.port,ride:c.id,shuttleTask:'drop'};
+   if(order?.qty&&x.hold?.[order.kind]){
+    const qty=Math.min(order.qty,x.hold[order.kind]);
+    x.job.cargo={...order,qty};order.qty-=qty;
+    x.hold[order.kind]-=qty;
+    if(!x.hold[order.kind])delete x.hold[order.kind];
+    if(!Object.keys(x.hold).length)delete x.hold;
+   }
+   x.pair=c.id;x.mode=c.mode;this.setPhase(x,'undock',60);
+   this.onSound?.('undock',c.port,x.id);
+  }
+  delete c.job.ferryOrder;
+ }
  openEvacuation(port){
   return this.s.requests.find(q=>q.port===port&&q.evacuation&&q.state==='open');
  }
@@ -333,27 +484,32 @@ export class Simulation{
   this.log('Выход на дальнюю орбиту · '+Object.entries(contents).map(([k,n])=>GOODS[k]+' × '+n).join(', '),x);
  }
  canLoad(x,q){
-  const remaining=q.qty-(q.delivered||0);
+  const remaining=requestLoad(x,q);
+  if(remaining<=0)return false;
   if(q.evacuation)return canCarry(x.cls,'crew')&&this.loadSpace(x,q.port)>=remaining;
   if(!canCarry(x.cls,q.kind))return false;
-  const needed=remaining-stockOnBoard(x,q.kind);
+  const needed=remaining-this.freight(x,q.kind);
+  if(needed>0&&x.cls==='HERMES'&&x.phase==='orbit')return canSupply(this.p(x.port),q.kind)&&this.free(x)>=needed&&x.aboard.length<CLASSES.HERMES[4]&&this.s.ships.some(z=>this.surfaceShuttle(z,x.port));
   return needed<=0||!x.orbitScale&&canSupply(this.p(x.port),q.kind)&&this.loadSpace(x,q.port)>=needed;
+ }
+ canSupplyRequest(x,q){
+  return this.canLoad(x,q)&&(q.evacuation||this.s.ports[x.port].stock[q.kind]+this.freight(x,q.kind)>=requestLoad(x,q));
  }
  requestCandidates(q){
   if(q.state!=='open')return [];
   const t=this.s.t,{sys,body}=this.systemPort(q.port);
   const destination=add(sys.star.p,mul(ephemeris(sys,t).get(body.id).p,1/LY));
-  const remaining=q.qty-(q.delivered||0),candidates=[];
+  const candidates=[];
   for(const ship of this.s.ships){
    if(!idle(ship)||ship.job||ship.port===q.port&&!q.evacuation||ship.host||ship.pair||ship.reservations.length)continue;
-   if(!this.canLoad(ship,q)||!q.evacuation&&this.s.ports[ship.port].stock[q.kind]+stockOnBoard(ship,q.kind)<remaining)continue;
+   if(!this.canSupplyRequest(ship,q))continue;
    candidates.push({ship,distance:dist(this.pos(ship,t),destination)});
   }
   return candidates.sort((a,b)=>a.distance-b.distance || a.ship.id.localeCompare(b.ship.id));
  }
  hasSlot(c,small,{canUnload=small.cls==='AET'&&!small.hold&&!small.job?.cargo&&(!small.job||small.job.to===c.job?.to)}={}){
   const spec=CLASSES[c.cls],internal=c.cls!=='GOLIATH',count=c.aboard.length+c.reservations.length;
-  if(c.job?.staging||!spec[5].includes(small.cls)||count>=spec[4]||internal&&this.free(c)<80)return false;
+  if(c.job?.lift||c.job?.offload||c.job?.releasing||c.job?.staging||!spec[5].includes(small.cls)||count>=spec[4]||internal&&this.free(c)<80)return false;
   if((c.job?.cargo||c.hold)&&this.needsTender(c,c.job?.to)&&
     !canUnload)
    return count+1<spec[4]&&this.free(c)>=160;
@@ -366,7 +522,7 @@ export class Simulation{
   x.phase=phase;x.start=this.s.t;x.end=duration==null?null:this.s.t+duration;
  }
  direct(x,to,request=null){
-  const added=request&&!x.job?Math.max(0,request.qty-(request.delivered||0)-stockOnBoard(x,request.kind)):0;
+  const added=request&&!x.job?Math.max(0,requestLoad(x,request)-this.freight(x,request.kind)):0;
   const staged=x.phase==='orbit'&&x.orbitScale,localLanding=staged&&x.port===to;
   const a=this.pos(x),b=this.anchor(to,this.s.t,true).global,distance=localLanding?0:dist(a,b),maneuver=secondsFor(x,this.p(to),added);
   const departure=idle(x)&&!(staged&&(localLanding||this.local(x).gate.allowed))?secondsFor(x,this.p(x.port),added):0;
@@ -428,8 +584,9 @@ export class Simulation{
   if(!r||r.port!==to||r.state!=='open')throw Error('Запрос уже занят или относится к другому миру.');
   if(!canCarry(x.cls,r.kind))throw Error('Назначение судна не соответствует запросу.');
   if(r.evacuation){if(!this.canLoad(x,r))throw Error('Недостаточно места для эвакуации.');return r;}
-  const needed=r.qty-(r.delivered||0)-stockOnBoard(x,r.kind);
+  const needed=requestLoad(x,r)-this.freight(x,r.kind);
   if(needed>0&&!canSupply(this.p(x.port),r.kind))throw Error('Космопорт не предоставляет этот вид снабжения.');
+  if(needed>0&&x.cls==='HERMES'&&x.phase==='orbit'&&!this.s.ships.some(z=>this.surfaceShuttle(z,x.port)))throw Error('Нет свободных СКАТов на поверхности.');
   if(!this.canLoad(x,r))throw Error('Недостаточно свободной вместимости.');
   if(this.s.ports[x.port].stock[r.kind]<needed)throw Error('В порту отправления недостаточно запаса.');return r;}
  load(x,shipment,auto=false){
@@ -438,9 +595,10 @@ export class Simulation{
    x.job.rescue=shipment.id;shipment.state='reserved';shipment.holder=x.id;return;
   }
   const {kind,id}=shipment,stock=this.s.ports[x.port].stock;
-  const qty=shipment.qty-(shipment.delivered||0);
-  const aboard=Math.min(qty,stockOnBoard(x,kind));
-  if(!this.canLoad(x,shipment)||stock[kind]<qty-aboard)throw Error('Недостаточно места или груза.');
+  const qty=requestLoad(x,shipment);
+  const packed=Math.min(qty,this.freight(x,kind)-stockOnBoard(x,kind));
+  const aboard=Math.min(qty-packed,stockOnBoard(x,kind));
+  if(!this.canLoad(x,shipment)||stock[kind]<qty-packed-aboard)throw Error('Недостаточно места или груза.');
   if(aboard&&x.bulk?.kind===kind){
    x.bulk.qty-=aboard;
    if(!x.bulk.qty)x.bulk=null;
@@ -449,9 +607,10 @@ export class Simulation{
    if(!x.hold[kind])delete x.hold[kind];
    if(!Object.keys(x.hold).length)delete x.hold;
   }
-  stock[kind]-=qty-aboard;
+  stock[kind]-=qty-packed-aboard;
   if(id)Object.assign(shipment,{inTransit:qty,state:'reserved',holder:x.id});
-  x.job.cargo={kind,qty,request:id||null,auto};
+  if(packed)x.job.ferryOrder={kind,qty:packed,request:id||null,auto};
+  x.job.cargo=qty>packed?{kind,qty:qty-packed,request:id||null,auto}:null;
  }
  switchCarrier(x,to,targetCarrier,queue){
   const plan=this.plans(x,to).find(p=>p.type==='CARRIER'&&(!targetCarrier||p.carrier===targetCarrier));
@@ -476,6 +635,7 @@ export class Simulation{
    if(request||!idle(x)||!isService(pickup.kind)||!Number.isSafeInteger(pickup.qty)||pickup.qty<=0||pickup.qty>this.pickupLimit(x,to,pickup.kind))
     throw Error('Проверь назначение борта, доступный запас и количество к погрузке.');
   }
+  if(x.job?.shuttleTask||x.job?.returningTo)throw Error('Идёт орбитальная погрузка.');
   if(!idle(x)){
    if(type==='CARRIER'&&!request)return this.switchCarrier(x,to,targetCarrier,queue);
    if(type!=='DIRECT')throw Error('Этот маршрут сейчас недоступен.');
@@ -506,7 +666,12 @@ export class Simulation{
   }
   return plan;
  }
- start(x,to,mode,req=null){const plan=this.direct(x,to,req),time=plan.total;x.mode=mode;x.fromOrbit=x.phase==='orbit';x.job={from:x.port,to,cargo:null};this.load(x,req,mode==='AUTONOMOUS');
+ start(x,to,mode,req=null){
+  if(x.cls==='HERMES'&&x.phase==='orbit'&&req&&!req.evacuation){
+   const needed=requestLoad(x,req)-this.freight(x,req.kind);
+   if(needed>0)return this.beginLift(x,'TRANSFER',{[req.kind]:needed},{to,mode,request:req.id,pickup:req.id?null:req});
+  }
+  const plan=this.direct(x,to,req),time=plan.total;x.mode=mode;x.fromOrbit=x.phase==='orbit';x.job={from:x.port,to,cargo:null};this.load(x,req,mode==='AUTONOMOUS');
   if(x.queue.length&&x.bulk){
    x.hold??={};
    x.hold[x.bulk.kind]=(x.hold[x.bulk.kind]||0)+x.bulk.qty;
@@ -527,7 +692,7 @@ export class Simulation{
  release(x){if(!x.job)return;
   const rescue=x.job.rescue&&this.s.requests.find(q=>q.id===x.job.rescue);
   if(rescue){rescue.state='open';rescue.holder=null;}
-  const shipment=x.job.cargo;if(shipment){const q=this.s.requests.find(r=>r.id===shipment.request);if(!q?.evacuation){if(q?.state==='reserved'){q.inTransit=Math.max(0,(q.inTransit??q.qty)-shipment.qty);if(!q.inTransit){q.state='open';q.holder=null;}}shipment.request=null;}}
+  for(const shipment of [x.job.cargo,x.job.ferryOrder])if(shipment){const q=this.s.requests.find(r=>r.id===shipment.request);if(!q?.evacuation){if(q?.state==='reserved'){q.inTransit=Math.max(0,(q.inTransit??q.qty)-shipment.qty);if(!q.inTransit){q.state='open';q.holder=null;}}shipment.request=null;}}
   for(const c of this.s.ships)if(c.reservations.includes(x.id))this.cancelBerth(c,x);
  }
  cancelBerth(c,x){
@@ -538,6 +703,7 @@ export class Simulation{
  }
  override(id,to,queue=[]){this.canAct();const x=this.queryShip(id);
   if(!['depart','cruise','arrive','seek','waitIntercept'].includes(x.phase)||x.pair)throw Error('Взаимная операция уже выполняется.');if(!this.p(to))throw Error('Нет космопорта.');
+  if(x.job.shuttleTask||x.job.returningTo)throw Error('Идёт орбитальная погрузка.');
   if(x.job.evacTender)throw Error('Челнок поднимает эвакуированных к лайнеру.');
   const position=this.pos(x),old=x.job.to;if(old===to)throw Error('Судно уже направляется туда.');
   if(x.interruptedRoute){x.job.cargo=x.interruptedRoute.cargo;x.interruptedRoute=null;}
@@ -586,7 +752,7 @@ export class Simulation{
  }
  requestBerth(x,c){
   if(!this.hasSlot(c,x,{canUnload:false}))throw Error('Нет свободного совместимого места.');
-  if(x.host||x.pair||c.host||c.pair||x.reservations.length||x.aboard.length||x.job?.ride||x.job?.manualDock||x.pendingDock)
+  if(x.job?.shuttleTask||x.job?.returningTo||x.host||x.pair||c.host||c.pair||x.reservations.length||x.aboard.length||x.job?.ride||x.job?.manualDock||x.pendingDock)
    throw Error('Борт участвует в другой операции.');
   const flying=x.phase==='cruise';
   const maneuver=x.phase==='depart'||x.phase==='arrive';
@@ -619,10 +785,11 @@ export class Simulation{
  }
  canUndock(x){
   const c=this.getShip(x?.host);
-  return Boolean(c&&x.phase==='carried'&&c.aboard.includes(x.id)&&!c.pair&&!c.waitingBoard&&(idle(c)||c.phase==='cruise'));
+  return Boolean(c&&!c.job?.lift&&!c.job?.releasing&&!c.job?.offload&&(!x.ferryFor||!c.job)&&x.phase==='carried'&&c.aboard.includes(x.id)&&!c.pair&&!c.waitingBoard&&(idle(c)||c.phase==='cruise'));
  }
  undockSelected(id){this.canAct();const x=this.queryShip(id),c=this.getShip(x.host);
   if(!this.canUndock(x))throw Error('Расстыковка сейчас недоступна.');
+  delete x.ferryFor;
   const prior=x.interruptedRoute,job=x.job||{},cargo=job.cargo||prior?.cargo||null;
   const localEvac=idle(c)&&cargo?.kind==='crew'&&this.safePort(this.p(c.port))&&this.s.requests.some(q=>q.id===cargo.request&&q.evacuation);
   const to=localEvac?c.port:prior?.to||job.to||c.job?.to||c.port;
@@ -685,7 +852,7 @@ export class Simulation{
   if(!x.hold[kind])delete x.hold[kind];
   if(!Object.keys(x.hold).length)delete x.hold;
  }
- serviceCarrier(c){if(c.pair||!idle(c)||c.waitingBoard)return;
+ serviceCarrier(c){if(!c.job||c.job.lift||c.job.offload||c.job.releasing||c.pair||!idle(c)||c.waitingBoard)return;
   if(c.cls==='HERMES'&&!station(this.p(c.port)))this.nextConsignment(c);
   // The liner unloads its own manifest at Helios, including when it carries shuttles.
   if(station(this.p(c.port))&&c.job?.cargo){this.deliver(c);}
@@ -695,7 +862,10 @@ export class Simulation{
    const onboard=c.aboard.map(id=>this.getShip(id)).find(x=>x.cls==='AET'&&!x.hold&&!x.job?.cargo&&!x.manualBerth);
    if(onboard){onboard.job={from:c.port,to:c.port,tender:true};this.transferTender(c,onboard);this.beginBoard(onboard,c,true);return;}
    if(c.reservations.length)return;
-   const tender=this.s.ships.find(x=>x.cls==='AET'&&!x.hold&&idle(x)&&x.port===c.port&&!x.job&&!x.host&&!x.reservations.length);
+   const tender=this.s.ships.find(x=>this.surfaceShuttle(x,c.port));
+   if(tender&&this.free(c)<berthSpace(c.cls)&&c.aboard.length<CLASSES.HERMES[4]){
+    c.job.offload=tender.id;this.launchTender(c,tender,'unload');return;
+   }
    if(tender&&this.hasSlot(c,tender)){this.reserve(c,tender);tender.mode=c.mode;tender.job={from:c.port,to:c.port,ride:c.id,tender:true};tender.fromOrbit=false;this.setPhase(tender,'depart',secondsFor('AET',this.p(c.port)));this.log('Челнок к орбитальному лайнеру '+c.id,tender);}
    return;
   }
@@ -799,12 +969,21 @@ export class Simulation{
    const q=this.s.requests.find(q=>q.id===x.job.cargo.request);
    if(q?.evacuation){this.evacuate(x,q);return;}
   }
+  if(x.job.returningTo){
+   const c=this.queryShip(x.job.returningTo);
+   this.finish(x);this.finishWave(c);return;
+  }
+  if(x.cls==='HERMES'&&x.aboard.length){
+   const team=this.ferries(x);
+   if(team.length){this.releaseFerries(x,team);return;}
+  }
   const unloadingFor=x.job.unloadingFor;
   if(x.aboard.length||x.cls==='HERMES')this.serviceCarrier(x);else this.finish(x);
   const liner=this.getShip(unloadingFor);
   if(liner?.port===x.port&&(liner.job?.cargo||liner.hold))this.serviceCarrier(liner);
  }
- event(x){if(x.phase==='dock'||x.phase==='undock'){if(x.saved)this.endBoard(x);return;}
+ event(x){if(x.job?.shuttleTask){this.shuttleEvent(x);return;}
+  if(x.phase==='dock'||x.phase==='undock'){if(x.saved)this.endBoard(x);return;}
   if(x.phase==='depart'&&x.job.staging){
    const b=this.p(x.port).body,n=Math.sqrt(b.mu/(b.r*x.orbitScale)**3);
    x.orbitPhase+=n*((x.end-x.start)/2-x.end);x.job=null;x.restartAt=null;x.ground=null;
@@ -879,6 +1058,19 @@ export class Simulation{
    for(const q of active)if(!q.delayed&&q.deadline<s.t){q.delayed=true;this.log('Задержка '+q.id+' · '+p.name,null,'Запросы');}
   }
  }
+ collectTenders(c){
+  const to=c.job.to,slots=Math.min(CLASSES[c.cls][4]-c.aboard.length,Math.floor(this.free(c)/berthSpace(c.cls)));
+  if(station(this.p(to))||slots<1)return;
+  const team=this.s.ships.filter(x=>this.surfaceShuttle(x,c.port)).slice(0,slots);
+  if(!team.length)return;
+  this.setPhase(c,'orbit',null);c.waitingBoard=true;
+  for(const [n,x] of team.entries()){
+   this.reserve(c,x);
+   const dest=n===0?to:(this.w.ports.find(p=>p.sys===this.p(to).sys&&p.id!==to)?.id||to);
+   x.job={from:c.port,to:dest,ride:c.id,boardOrbit:true};x.restartAt=null;x.fromOrbit=false;
+   this.setPhase(x,'depart',secondsFor(x,this.p(c.port)));this.log('Сбор к носителю '+c.id,x);
+  }
+ }
  canTransfer(x){
   return idle(x)&&x.mode==='AUTONOMOUS'&&!x.job&&!x.hold&&!x.bulk&&!x.orbitScale&&!x.host&&!x.pair&&!x.pendingDock&&!x.interruptedRoute&&!x.aboard.length&&!x.reservations.length&&!x.queue.length;
  }
@@ -894,15 +1086,13 @@ export class Simulation{
   for(const q of s.requests)if(q.state==='open'){if(!orders.has(q.port))orders.set(q.port,[]);orders.get(q.port).push(q);}
   for(let k=0;k<5;k++){const p=this.w.ports[s.turn++%this.w.ports.length],available=s.ships.filter(x=>x.port===p.id&&idle(x)&&x.id!==this.loadingShip&&!x.hold&&!x.bulk&&!x.orbitScale&&!this.bulkKind(x,p.id)&&!x.job&&!x.pair&&!x.reservations.length&&!x.aboard.length);
    if(!p.near.length||available.length<2||station(p)&&available.length<=24)continue;
-   const candidates=p.near.flatMap(pid=>orders.get(pid)||[]).filter(q=>q.state==='open'&&(q.evacuation||s.ports[p.id].stock[q.kind]>=q.qty-(q.delivered||0))).sort((a,b)=>(a.priority==='Срочный'?-1:0)-(b.priority==='Срочный'?-1:0)||a.deadline-b.deadline);
-   const request=candidates.find(q=>available.some(x=>this.canLoad(x,q)));
-   if(request){const x=available.find(x=>this.canLoad(x,request));this.start(x,request.port,'AUTONOMOUS',request);
-    if(x.cls==='HERMES'&&!station(this.p(request.port))&&!station(p)){const tenders=available.filter(z=>z.cls==='AET'&&z!==x).slice(0,Math.min(4,Math.floor(this.free(x)/80)));
-     if(tenders.length){this.setPhase(x,'orbit',null);x.waitingBoard=true;
-      for(const [n,z] of tenders.entries()){this.reserve(x,z);z.mode='AUTONOMOUS';
-       const dest=n===0?request.port:(this.w.ports.find(p=>p.sys===this.p(request.port).sys&&p.id!==request.port)?.id||request.port);
-       z.job={from:p.id,to:dest,ride:x.id,boardOrbit:true};z.restartAt=null;this.setPhase(z,'depart',secondsFor(z.cls,p));this.log('Сбор к носителю '+x.id,z);}
-     }}
+   const candidates=p.near.flatMap(pid=>orders.get(pid)||[]).filter(q=>q.state==='open').sort((a,b)=>(a.priority==='Срочный'?-1:0)-(b.priority==='Срочный'?-1:0)||a.deadline-b.deadline);
+   const request=candidates.find(q=>available.some(x=>this.canSupplyRequest(x,q)));
+   if(request){
+    const ready=available.filter(x=>this.canSupplyRequest(x,request));
+    const x=ready.find(ship=>requestLoad(ship,request)===request.qty-(request.delivered||0))||ready[0];
+    this.start(x,request.port,'AUTONOMOUS',request);
+    if(x.cls==='HERMES'&&!x.job.lift&&!station(p))this.collectTenders(x);
    }
    else if(available.length>3&&!station(p)){
     const x=available[(s.turn*7)%available.length];
@@ -913,7 +1103,7 @@ export class Simulation{
     const to=choices[s.turn%choices.length];
     const destination=this.p(to),supported=cargoKinds(x.cls).filter(k=>canSupply(p,k)&&canRequest(destination,k));
     const kind=supported.sort((a,b)=>Number(p.outputs.includes(b))-Number(p.outputs.includes(a))||(s.ports[p.id].stock[b]-s.ports[to].stock[b])-(s.ports[p.id].stock[a]-s.ports[to].stock[a]))[0],qty=Math.min(kind==='defense'?1:6,this.loadSpace(x,to));this.start(x,to,'AUTONOMOUS');
-    if(kind&&qty>0&&s.ports[p.id].stock[kind]>qty&&s.ports[to].stock[kind]<s.ports[p.id].stock[kind]){s.ports[p.id].stock[kind]-=qty;x.job.cargo={kind,qty,request:null,auto:true};}
+    if((x.cls!=='HERMES'||station(p))&&kind&&qty>0&&s.ports[p.id].stock[kind]>qty&&s.ports[to].stock[kind]<s.ports[p.id].stock[kind]){s.ports[p.id].stock[kind]-=qty;x.job.cargo={kind,qty,request:null,auto:true};}
    }
   }
   for(const x of s.ships)if(x.phase==='orbit'&&x.job&&!x.pair)this.serviceCarrier(x);

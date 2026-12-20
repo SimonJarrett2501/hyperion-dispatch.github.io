@@ -1,11 +1,11 @@
 <!doctype html><html lang="ru" translate="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>Гиперион — Межзвёздные перелёты</title><link rel="preload" as="image" href="./icons/hyperion.webp" fetchpriority="high">
 <link rel="preload" href="./fonts/sector-regular.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="./fonts/sector-bold.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="./style.css?v=25d3d35f">
+<link rel="stylesheet" href="./style.css?v=04be0aa5">
 <link rel="stylesheet" href="./tutorial.css?v=4d725151">
-<link rel="modulepreload" href="./boot.mjs?v=749dd751">
+<link rel="modulepreload" href="./boot.mjs?v=12ddff89">
 <link rel="modulepreload" href="./audio.mjs">
-<link rel="modulepreload" href="./app.mjs?v=9e56614e"></head>
+<link rel="modulepreload" href="./app.mjs?v=062363f5"></head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <filter id="rgb222" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
@@ -70,7 +70,7 @@
 <div id="drawer"><button id="drawerGrip" aria-expanded="false" aria-controls="drawerContent">Пульт</button><div id="drawerContent" hidden></div></div><div id="mapStrip" class="mapStrip"></div></section>
 <aside class="dispatch panel"><div class="panelHeader"><div class="cap"><span class="iconCross">⌁</span><h2>Пульт диспетчера</h2></div><span class="micro amber">УПРАВЛЕНИЕ</span></div><div class="consoleBody">
 <div class="sectionLabel">План перелёта</div><label class="field">Отправление<button type="button" id="origin" aria-haspopup="dialog"></button></label><label class="field">Назначение<button type="button" id="destination" aria-haspopup="dialog"></button></label><div class="twoFields"><label class="field">Борт<select id="ship"></select></label><label class="field">Маршрут<select id="route"><option>DIRECT</option></select></label></div>
-<div id="holdControls" hidden></div><div id="routeReadout"></div><div id="operations"></div><label class="field" id="serviceLoad" hidden><span id="serviceLabel"></span><input id="serviceQty" type="number" min="0" step="1" value="0" inputmode="numeric"></label><button id="dispatch" class="primary" disabled>Отправить борт</button><div id="message" role="status"></div></div><div class="alertHead"><span class="sectionLabel">Лента событий</span><button class="thin" data-tab="log">Журнал</button></div><div id="alerts"></div></aside></div>
+<div id="holdControls" hidden></div><section id="orbitalLoad" hidden></section><div id="routeReadout"></div><div id="operations"></div><label class="field" id="serviceLoad" hidden><span id="serviceLabel"></span><input id="serviceQty" type="number" min="0" step="1" value="0" inputmode="numeric"></label><button id="dispatch" class="primary" disabled>Отправить борт</button><div id="message" role="status"></div></div><div class="alertHead"><span class="sectionLabel">Лента событий</span><button class="thin" data-tab="log">Журнал</button></div><div id="alerts"></div></aside></div>
 <section class="panel traffic"><div class="panelHeader"><div class="cap"><span class="iconCross">≋</span><h2>Движение флота</h2></div><button class="thin" data-tab="fleet">Открыть реестр</button></div><div id="traffic"></div></section></main>
 <main id="tableView" hidden><section class="panel"><div class="panelHeader"><h2 id="tableTitle"></h2><span id="tableCount" class="micro"></span></div><div class="tableFilters" id="tableFilters"></div><div class="scrollTable" id="tableContent"></div></section></main>
 <footer><span id="saveState">Загрузка каталогов…</span><a href="?shift=9" id="newFleetShift" hidden>Открыть смену с новым составом флота</a><button id="sources">Справочник сектора</button><a href="./specification.md" download="Hyperion-TZ.md">Техническое задание</a><a href="./acceptance.html" target="_blank" rel="noopener">Приёмка</a></footer>
@@ -88,4 +88,4 @@
  <div id="tourText" aria-live="polite" aria-atomic="true"></div>
  <div id="tourActions"><button id="tourNext" type="button"></button><button id="tourSkip" type="button"></button></div>
 </section>
-<output id="copyFeedback" role="status" hidden></output><script type="module" src="./boot.mjs?v=749dd751"></script></body></html>
+<output id="copyFeedback" role="status" hidden></output><script type="module" src="./boot.mjs?v=12ddff89"></script></body></html>

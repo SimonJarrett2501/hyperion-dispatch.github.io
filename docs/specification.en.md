@@ -146,11 +146,16 @@ Verify each requirement numerically, by scenario or through the interface. Cover
 
 Apply home port, specialization, class compatibility and berth limits. An AET or MANTA occupies 80 units inside a hangar. Include internal berth reservations immediately in flight planning. Goliath’s single external berth leaves its full cargo capacity available. Check remaining capacity before a manual order, autonomous transport or docking. Display free and total capacity in ship records and the console.
 
-**F08** To deliver to a surface, Hermes needs a free berth for a servicing AET or a suitable shuttle aboard. Each AET carries up to 40 units per trip. The rest waits in orbit. Close the request and pay the reward once the receiving warehouse has the full quantity. Helios accepts direct deliveries.
+**F08** To deliver to a surface, Hermes needs a suitable shuttle aboard or an available docking port for a local AET. If the hold has less than 80 units free, the AET takes cargo at an external docking port. Each AET carries up to 40 units per trip. The rest waits in orbit. Close the request and pay the reward once the receiving warehouse has the full quantity. Helios accepts direct deliveries.
 
 **F09** Autonomous planning checks that the cargo fits and limits shuttle collection by available berths and capacity remaining after loading.
 
 **F10** Helios has 32 registered ships, including 18 AETs, 10 Hermes liners, two Karakum tankers and two Sayan liners. Autonomous dispatch from the station stops when only 24 free ships remain. The dispatcher can still issue orders. In a new shift each oil world has two Karakums. Sayan liners concentrate at ore, ice and salt producers. Industrial, agricultural and urban ports receive extra AETs and Hermes liners. Garrisons receive more military ships. When an existing shift loads, Helios receives reinforcements once. Unused ships relocate in batches on one-time transfer flights. Active orders and cargo remain intact.
+
+**F11** To load a Hermes in stable orbit, choose cargo from the local port, select TRANSFER or DOCK and press START LOADING. The terminal displays shuttle availability, wave count and duration. At least one free AET on the surface and one free docking port are required. The warehouse sets aside the entire manifest once. Each wave launches up to four AETs together. Each carries 40 units, except when fewer remain. A single shuttle can carry several cargo types.
+
+- **TRANSFER** uses external docking ports. AETs transfer their loads to the liner, return to the surface and repeat until the last wave has landed. Four AETs load 400 units in 66 minutes over three waves of 160, 160 and 80 units.
+- **DOCK** takes 11 minutes. The loaded AETs stay aboard. Each occupies 80 units of capacity, including its cargo. Four AETs can bring 160 units in one wave. At the first stop they detach together and deliver their loads.
 
 **V01** Right-click clears selection and stops tracking. Suppress the browser context menu in interactive panels. Preserve position in the map’s frame, orientation and scale. Tracking preserves physical scale when switching between kilometers and light-years. Back and Forward, left of the map levels, restore the view, system, body, ship and camera settings. A new action after Back branches the history.
 
@@ -164,7 +169,7 @@ Apply home port, specialization, class compatibility and berth limits. An AET or
 
 **V02** A ship appearing in system or local view emits a ring in the icon’s color, expanding and fading over 1.8 real seconds. Center it on the ship marker at arrival or shuttle release, respect filters and keep the body selectable.
 
-**E09** Show up to 40 available ships with sufficient stock for the request. Measure current 3D distance to the requesting body or station, including orbital positions. Rank nearest first and display the distance beside the origin.
+**E09** Show up to 40 available ships with sufficient stock for the request. Measure current 3D distance to the requesting body or station, including orbital positions. Rank nearest first and display the distance beside the origin. An AET can serve a large refined metal order in batches of up to 40 units. The order is reserved during the flight. Once a batch arrives, any outstanding balance reopens with the original deadline. The request card shows the shipment size and the registry shows delivery progress. The usual reward rules apply once, on completion.
 
 **E10** For evacuation, the requesting port is the pickup point. AET and Negev embark passengers on the surface. A shuttle takes the group to a Hermes in stable orbit. After pickup the transport automatically heads to the nearest urban world by spatial distance. The dispatcher may reroute it. Partial delivery reopens the remainder of the request. Pay after the entire group arrives.
 

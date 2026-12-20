@@ -44,12 +44,12 @@ export function tidalAcceleration(sys,states,host,pos){
 export function midpoint(state,t,h,acc){const a0=acc(state.p,state.v,t),v=add(state.v,mul(a0,h/2));return {p:add(state.p,mul(v,h)),v:add(state.v,mul(acc(add(state.p,mul(state.v,h/2)),v,t+h/2),h))};}
 export function parking(b,t,phase=0,scale=1.55){if(b.kind==='station')return {p:ZERO,v:ZERO};const r=scale*b.r,n=Math.sqrt(b.mu/r**3),q=n*t+phase;return {p:[r*Math.cos(q),r*Math.sin(q),0],v:[-r*n*Math.sin(q),r*n*Math.cos(q),0]};}
 // Reference for the flight controller. The full external gravitational field remains in the numerical integration.
-function transfer(body,T,time,ascending,phase=0,scale=1.55){
+function transfer(body,T,time,ascending,phase=0,scale=1.55,correction=0){
   const u=Math.max(0,Math.min(1,time/T)),h=u*u*(3-2*u),dh=6*u*(1-u)/T,ddh=(6-12*u)/(T*T);
   const r0=ascending?body.r:body.r*scale,r1=ascending?scale*body.r:body.r;
   const r=r0+(r1-r0)*h,rd=(r1-r0)*dh,rdd=(r1-r0)*ddh,n=Math.sqrt(body.mu/(scale*body.r)**3);
-  const angle=phase+n*T*(ascending?u**3-.5*u**4:u-u**3+.5*u**4);
-  const w=n*(ascending?h:1-h),wd=n*(ascending?dh:-dh);
+  const angle=phase+correction*h+n*T*(ascending?u**3-.5*u**4:u-u**3+.5*u**4);
+  const w=correction*dh+n*(ascending?h:1-h),wd=correction*ddh+n*(ascending?dh:-dh);
   const radial=[Math.cos(angle),Math.sin(angle),0],tangent=[-radial[1],radial[0],0];
   return {p:mul(radial,r),v:add(mul(radial,rd),mul(tangent,r*w)),a:add(mul(radial,rdd-r*w*w),mul(tangent,2*rd*w+r*wd))};
 }
@@ -63,7 +63,12 @@ function baseReference(b,kind,start,T,t,entry,orbitOnly=false,phase=0,scale=1.55
      v:add(mul(p,6*u*(u-1)/T),mul(v,1-4*u+3*u*u)),
      a:add(mul(p,(12*u-6)/T**2),mul(v,(6*u-4)/T))};
   }
-  if(kind==='depart')return transfer(b,T,t,true,phase,scale);
+  if(kind==='depart'){
+    // Meet the liner at its future orbital longitude with matching velocity.
+    const n=Math.sqrt(b.mu/(scale*b.r)**3);
+    const offset=entry?.dockPhase==null?0:entry.dockPhase+n*(start+T/2)-phase;
+    return transfer(b,T,t,true,phase,scale,Math.atan2(Math.sin(offset),Math.cos(offset)));
+  }
   if(kind==='departOrbit'){const p=parking(b,start+t,phase,scale);return {...p,a:field(b.mu,mul(p.p,-1))};}
   const capture=T*.5,brake=Math.min(12,capture*.2);const initial=entry||{p:[b.r*1.8,0,0],v:ZERO};
   const stopped=add(initial.p,mul(initial.v,brake*.5)),arg=Math.atan2(stopped[1],stopped[0]);

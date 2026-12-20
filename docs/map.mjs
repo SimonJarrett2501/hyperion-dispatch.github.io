@@ -294,7 +294,7 @@ export class Plot{
    let pid=x.phase==='depart'?x.job.from:x.phase==='arrive'?x.job.boardAt||x.job.to:chase||x.port;
    if(x.phase==='dock'||x.phase==='undock'){
     const carrier=x.saved?x:sim.getShip(x.pair);
-    pid=carrier?.contactAnchor?.pid;
+    pid=carrier?.contactAnchor?.pid||(x.job?.shuttleTask?carrier?.port:null);
    }else if(!maneuver&&!['orbit','idle','waitIntercept'].includes(x.phase))continue;
    const port=sim.p(pid);if(!port||port.sys!==u.sys||local&&port.body.id!==b.id)continue;
    const selected=vesselSelected(u,x.id);

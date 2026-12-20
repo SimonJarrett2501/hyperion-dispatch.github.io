@@ -20,16 +20,16 @@ async function progress(percent) {
 try {
   const { installAudio } = await import('./audio.mjs');
   const audio = installAudio(document);
-  const app = await import('./app.mjs?v=ea0e2f46');
+  const app = await import('./app.mjs?v=7a11c0db');
   refreshLanguage = app.refreshLanguage;
   const { init } = app;
   const startClock = await init(audio, progress);
   await Promise.all([audio.startupReady, document.fonts.ready]);
   launch.addEventListener('click', () => {
-    startClock();
     document.querySelector('header.top').inert = false;
     document.querySelector('.workspace').inert = false;
     screen.remove();
+    startClock();
     audio.openTerminal();
   }, { once: true });
   await progress(100);

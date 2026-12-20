@@ -1,3 +1,4 @@
+import {createTutorial} from './tutorial.mjs?v=cceac557';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=626222c3';
 import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs';
@@ -46,8 +47,9 @@ export function refreshLanguage(){
  }
  render();
  if(u.tab==='console')plot.draw();
+ tutorial?.show();
 }
-let audio;
+let audio,tutorial;
 const views=new ViewHistory();
 const slot=new URLSearchParams(location.search).get('shift')==='9'?'current-v9':'current';
 const localSlot=slot==='current'?'hyperion-shift':'hyperion-shift-v9';
@@ -286,6 +288,12 @@ function renderTable(){
  if(u.tab==='requests'){
   const list=sim.s.requests.filter(q=>(!classFilter||classFilter===q.state)&&(!tableFilter||
    match(q.id,portSearch(q.port),GOODS[q.kind],english(GOODS[q.kind]),cargoAliases[q.kind],q.evacuation?'эвакуация evacuation':''))).toReversed();
+  // Promote the first teachable urgent request in this view only.
+  const lesson=tutorial?.request;
+  if(lesson&&list.includes(lesson)){
+   const first=list.findIndex(q=>q.priority==='Срочный');
+   list.splice(list.indexOf(lesson),1);list.splice(first,0,lesson);
+  }
   heads=['Запрос','Космопорт','Груз / услуга','Объём','Приоритет','Срок','Статус'];
   rows=slice(list).map(reqRow);
  }
@@ -438,10 +446,10 @@ function openDirectory(kind){
  if(stops)$('dialogBody').querySelector('[data-act="clearStops"]').onclick=()=>{u.queue=[];updateRoute();};
  updateRoute();
 }
-function openRequest(id){
+function openRequest(id,candidates){
  const q=sim.s.requests.find(item=>item.id===id);
  if(!q)return;
- const rows=sim.requestCandidates(q).slice(0,40).map(({ship,distance})=>
+ const rows=(candidates??sim.requestCandidates(q)).slice(0,40).map(({ship,distance})=>
   '<button class="row" data-act="assignReq" data-id="'+q.id+'|'+ship.id+'">'+esc(ship.id+' · '+cls(ship))+
   '<small>'+esc(portName(ship.port))+' · '+requestDistance(distance)+'</small></button>'
  ).join('');
@@ -525,10 +533,13 @@ function renderHold(x){
    if(e.key==='Enter'&&e.target.type==='number')e.target.blur();
   };
   panel.oninput=e=>{
-   if(e.target.type==='range')e.target.previousElementSibling.value=e.target.value;
+   const input=e.target;
+   if(input.type==='range')input.previousElementSibling.value=input.value;
+   if(tutorial?.loading&&input.valueAsNumber===tutorial.request.qty)panel.onchange(e);
   };
   panel.onchange=e=>{
    const input=e.target,kind=input.closest('.holdRow').dataset.kind;
+   if(tutorial&&(!tutorial.loading||kind!==tutorial.request.kind||input.valueAsNumber!==tutorial.request.qty))return;
    try{
     sim.setLoad(x.id,kind,input.valueAsNumber);
     notify('');save();
@@ -536,6 +547,7 @@ function renderHold(x){
    const actual=sim.loadingOptions(x).find(o=>o.kind===kind);
    if(actual)for(const field of input.closest('.holdRow').querySelectorAll('input'))field.value=actual.qty;
    refreshPlans();render();plot.draw();
+   tutorial?.loaded();
   };
  }
  for(const {kind,qty,available,max,compatible} of options){
@@ -766,6 +778,7 @@ export async function init(sound,progress){
  $('brandMark').getContext('2d').drawImage(brandIcon,0,0);sim.activeSystem=u.level==='sector'?null:u.sys;refreshPlans();setTab(u.tab);plot.draw();showSaveState(current?'Смена восстановлена':'Смена открыта');
  if(saveData&&!current)notify('Каталог портов обновлён. Предыдущая смена сохранена в архиве браузера.');
  document.addEventListener('contextmenu',e=>{
+  if(tutorial){e.preventDefault();return;}
   if(!e.target.closest?.('main, .panel, dialog, .nav, .mapPanel'))return;
   e.preventDefault();
   if(!u.mapCleared){remember();detachShip();u.mapCleared=true;plot.draw();render();}
@@ -780,18 +793,34 @@ export async function init(sound,progress){
   plot.draw();
  };
  $('origin').onclick=()=>openDirectory('origin');$('destination').onclick=()=>openDirectory('destination');
- $('ship').onchange=e=>action('follow',e.target.value);$('route').onchange=e=>{u.route=e.target.value;u.carrier=null;render();};
+ $('ship').onchange=e=>action('follow',e.target.value);$('route').onchange=e=>{u.route=e.target.value;u.carrier=null;render();tutorial?.show();};
  $('dispatch').onclick=()=>{try{const x=selectedShip();if(u.request&&!sim.s.requests.some(q=>q.id===u.request&&q.state==='open'))throw Error('Запрос уже занят или закрыт. Выбери открытый запрос.');
   const input=$('serviceQty'),amount=$('serviceLoad').hidden?0:Number(input.value);
   if(!$('serviceLoad').hidden&&!input.reportValidity())return;
   const pickup=amount?{kind:CLASSES[x.cls][6],qty:amount}:null;
-  sim.dispatch(x.id,u.dest,{type:u.route,request:u.request,pickup,queue:u.queue,targetCarrier:u.carrier});notify('Приказ принят · '+x.id+' · '+sim.p(u.dest).name);u.queue=[];u.request=null;u.route='DIRECT';refreshPlans();save();render();plot.draw();}catch(err){notify(err.message);}};
+  sim.dispatch(x.id,u.dest,{type:u.route,request:u.request,pickup,queue:u.queue,targetCarrier:u.carrier});notify('Приказ принят · '+x.id+' · '+sim.p(u.dest).name);u.queue=[];u.request=null;u.route='DIRECT';refreshPlans();save();render();plot.draw();tutorial?.dispatched();}catch(err){notify(err.message);}};
  $('mode').onchange=e=>{sim.setMode(e.target.value);notify('');render();};$('sources').onclick=info;$('layers').onclick=layers;$('find').onclick=search;
  for(const id of ['sector','system','local'])$(id).onclick=()=>setMap(id);$('moons').onclick=()=>{remember();detachShip();u.focus=null;plot.zoom=plot.satelliteZoom();plot.draw();};$('zoomIn').onclick=()=>plot.scale(1.4);$('zoomOut').onclick=()=>plot.scale(1/1.4);$('recenter').onclick=()=>{remember();detachShip();plot.reset();render();};
  bindDrawer();
  syncFullscreen=bindFullscreen($('mapPanel'),$('fullscreen'),document);
  setText($('clock'),clock(sim.s.t));
- return startClock;
+ return ()=>{
+  // A restored shift at the start time is still an existing shift.
+  let first=!saveData&&sim.s.t===2700;
+  try{
+   first=first&&!localStorage.getItem('hyperion-briefed');
+   localStorage.setItem('hyperion-briefed','1');
+  }catch{}
+  if(!first)return startClock();
+  tutorial=createTutorial({sim,setTab,openRequest,clock,duration,plans:()=>plans,
+   selectShip:(request,ship)=>action('assignReq',request+'|'+ship),
+   finish(){
+    tutorial=null;
+    render();plot.draw();save();startClock();
+   }
+  });
+  tutorial.show();
+ };
 }
 
 function startClock(){

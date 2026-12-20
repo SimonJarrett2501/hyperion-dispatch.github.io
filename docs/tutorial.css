@@ -1,0 +1,116 @@
+/* The controls stay in the terminal. Only the current ones rise above the shade. */
+html.tourActive{overflow:hidden;scrollbar-gutter:stable}
+.tourActive body{overflow-anchor:none}
+#tourVeil{position:fixed;inset:0;z-index:100;background:rgb(0 0 0 / .78)}
+#tourVeil.light{background:rgb(0 0 0 / .48)}
+.tourLit{position:relative;z-index:101}
+.tourFrame,.tourCargo{outline:2px solid var(--mint);outline-offset:3px}
+tr.tourFrame{outline-offset:-2px;background:#001900}
+tr.tourFrame .pick,.nav button.tourLit:not(#speed){color:var(--mint);font-weight:bold}
+.tourFrame:focus-visible,.nav button.tourFrame:focus-visible{outline-color:var(--mint)}
+.tourFrame .pick:focus-visible{outline:1px solid var(--mint)}
+.tourActive #holdControls{padding-inline:7px}
+.tourActive .holdRow input[type=range]{min-height:28px}
+.tourActive #speed kbd{display:inline}
+#tourPointer{position:fixed;pointer-events:none;z-index:102;width:2px;height:23px;margin-left:-1px;background:var(--mint)}
+#tourPointer::before{content:'';position:absolute;left:-5px;top:1px;width:10px;height:10px;border-left:2px solid var(--mint);border-top:2px solid var(--mint);transform:rotate(45deg)}
+#tourPointer.down{transform:rotate(180deg)}
+#tour{
+ position:fixed;z-index:103;overflow:auto;overscroll-behavior:contain;
+ background:var(--bg);color:var(--white);border:1px solid var(--cyan);
+ box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--grid);
+ width:min(29rem,calc(100% - 24px));padding:0;
+}
+#tourBar{padding:.52rem .85rem;display:flex;align-items:center;gap:.85rem;border-bottom:1px solid var(--grid)}
+#tourOffice{font-weight:700;color:var(--mint);letter-spacing:1px}
+#tourIndex{color:var(--weak);white-space:nowrap}
+#tourProgress{
+ flex:1;height:8px;max-width:13rem;
+ background:linear-gradient(to right,var(--mint) calc(var(--step) * 10%),var(--grid) 0);
+ mask:repeating-linear-gradient(to right,black 0 calc(10% - 3px),transparent calc(10% - 3px) 10%);
+}
+#tourBar .languageToggle{margin-left:auto}
+#tourText{padding:1rem;line-height:1.4;overflow-wrap:anywhere}
+#tourText h2{font-size:clamp(1.2rem,3.2vw,1.8rem);line-height:1.15;text-wrap:balance;color:var(--mint)}
+#tourText h3{color:var(--mint)}
+#tourText p{margin:0;text-wrap:pretty}
+#tourText p+p,#tourText h2+p,#tourText h3+p{margin-top:.68rem}
+#tourText small{display:block;font-size:1rem;color:var(--weak);margin-top:.75rem}
+#tourActions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem 1rem;padding:0 1rem 1rem}
+#tourNext{padding:.44rem 1.45rem;background:var(--ochre);color:var(--bg);border-color:var(--ochre);font-weight:bold}
+#tourNext:hover,#tourNext:focus-visible{background:var(--white);border-color:var(--white)}
+#tourSkip{padding:.35rem .6rem;color:var(--weak);border-color:var(--grid)}
+#tourSkip:hover,#tourSkip:focus-visible{color:var(--white);border-color:var(--cyan)}
+#tour:is([data-step=welcome],[data-step=complete]){width:min(36rem,calc(100% - 24px));text-align:center}
+#tour:is([data-step=welcome],[data-step=complete]) #tourText{padding:1.35rem 1.75rem 1.1rem}
+#tour:is([data-step=welcome],[data-step=complete]) #tourText::before{
+ content:'';display:block;background:url('./icons/hyperion.webp') center/contain no-repeat;
+ width:5rem;height:5rem;margin:0 auto 1rem;filter:url(#cockade)
+}
+#tour:is([data-step=welcome],[data-step=complete]) #tourActions{justify-content:center;padding-bottom:1.35rem}
+#tour[data-step=welcome] p:last-child{color:var(--weak)}
+#tour[data-step=tabs]{width:min(70rem,calc(100% - 48px))}
+.tourScreens{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem}
+.tourScreens section{padding:.65rem .7rem .8rem;border:1px solid var(--grid)}
+.tourScreens h3{text-transform:uppercase}
+.tourTimes{margin-top:.8rem;border-top:1px solid var(--grid)}
+.tourTimes>div{display:grid;grid-template-columns:7ch 1fr auto;gap:.65rem;padding:.38rem 0;border-bottom:1px solid var(--grid)}
+.tourTimes b{color:var(--mint)}
+.tourTimes span:last-child{color:var(--weak)}
+#dialog.tourRequest::backdrop{background:rgb(0 0 0 / .76)}
+#dialog.tourRequest{max-height:calc(100dvh - 24px);overscroll-behavior:contain}
+.tourRequest #closeDialog{display:none}
+.tourRequest #tour{position:static;width:100%;max-height:none!important;margin:1rem 0;box-shadow:none}
+.tourRequest #tourText{padding:.75rem .85rem}
+.tourRequest #tourActions{padding:0 .85rem .65rem}
+.tourRequest .listbox{padding:3px 6px;max-height:22vh}
+.tourRequest .row[inert]{color:var(--weak);border-color:var(--grid)}
+.tourRequest .row.tourFrame{background:var(--active);color:var(--mint);border-color:var(--mint)}
+.tourRequest .row small{font-size:inherit;text-align:right}
+@media(max-width:950px){
+ #tour[data-step=tabs]{width:min(41rem,calc(100% - 24px))}
+ .tourScreens{grid-template-columns:1fr;gap:.35rem}
+ .tourScreens section{display:grid;grid-template-columns:9ch 1fr;gap:.5rem;padding:.4rem .5rem}
+ #tourText .tourScreens p{margin:0}
+}
+@media(max-width:580px),(max-height:610px){
+ #tourBar{gap:.55rem;padding:.35rem .6rem}
+ #tourText,#tour:is([data-step=welcome],[data-step=complete]) #tourText{padding:.7rem;line-height:1.22}
+ #tourActions,#tour:is([data-step=welcome],[data-step=complete]) #tourActions{gap:.4rem;padding:0 .7rem .7rem}
+ #tour:is([data-step=welcome],[data-step=complete]) #tourText::before{width:3rem;height:3rem;margin-bottom:.6rem}
+ .tourRequest #dialogBody{padding:9px}
+ .tourRequest #tour{margin:.6rem 0}
+ .tourRequest .row{flex-wrap:wrap}
+ .tourRequest .row small{text-align:left}
+ #tourNext{padding-inline:.65rem}
+}
+
+/* Keep the number, priority, quantity and deadline together on narrow displays.
+   The registry returns to its normal columns as soon as the highlight leaves. */
+@media(max-width:1000px){
+ #tableContent:has(tr.tourFrame){
+  overflow:hidden;
+  table,tbody{display:block;min-width:0}
+  thead{display:none}
+  tr{display:grid;grid-template-columns:7ch minmax(0,1fr) auto 9ch;
+     grid-template-areas:"status port port priority" "id goods qty deadline";
+     gap:0 4px;align-items:center;padding:5px 8px 8px;border-bottom:1px solid var(--grid)}
+  td{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:0;border:0}
+  td:first-child{grid-area:id}
+  td:nth-child(2){grid-area:port}
+  td:nth-child(3){grid-area:goods}
+  td:nth-child(4){grid-area:qty}
+  td:nth-child(5){grid-area:priority;color:var(--mint);text-align:right}
+  td:nth-child(6){grid-area:deadline;text-align:right}
+  td:nth-child(7){grid-area:status;color:var(--weak)}
+ }
+}
+/* Group the route selector and duration below the sliders when the hint
+   cannot sit alongside the panel. Keep the same native controls. */
+@media(max-width:900px),(max-height:540px){
+ body:has(#tour[data-step="route"]:not([hidden])) .consoleBody{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  #holdControls{grid-row:4}
+ }
+}
+body>#tour #tourActions{position:sticky;bottom:0;background:var(--bg)}

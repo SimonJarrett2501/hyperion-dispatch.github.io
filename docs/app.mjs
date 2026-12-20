@@ -1,5 +1,5 @@
 import {renderOrbital,tickOrbital} from './orbital.mjs?v=432fd0ce';
-import {createTutorial,tipsAtBody} from './tutorial.mjs?v=c2a5f0ae';
+import {createTutorial,tipBody,tipsAtBody} from './tutorial.mjs?v=b6925794';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs?v=45f638fa';
@@ -806,15 +806,14 @@ function startClock(){
  for(const kind of ['liner','hermes']){
   try{if(localStorage.getItem(key(kind)))seen.add(kind);}catch{}
  }
- const viewed=()=>u.level!=='sector'&&!u.mapCleared?u.body:null;
- let body=viewed(),origin=u.origin;
+ let body=tipBody(u);
  function checkLiner(openBody){
-  if(tutorial||seen.size===2||u.tab!=='console'||(!openBody&&$('dialog').open))return;
-  const current=viewed();
-  const port=openBody||(body!==current&&current)||(origin!==u.origin&&u.origin);
-  body=current;origin=u.origin;
-  if(!port)return;
-  const queue=tipsAtBody(sim,port,seen);
+  if(tutorial||seen.size===2)return;
+  const current=tipBody(u);
+  if(!current){body=null;return;}
+  if(openBody?openBody!==current:body===current||$('dialog').open)return;
+  body=current;
+  const queue=tipsAtBody(sim,current,seen);
   if(!queue.length)return;
   if($('dialog').open)$('dialog').close();
   function showNext(){

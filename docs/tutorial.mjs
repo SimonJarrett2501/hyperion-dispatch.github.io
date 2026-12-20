@@ -63,6 +63,10 @@ function limitInput(root,allowed,signal){
 }
 
 // One entry per lesson, regardless of ship selection or registry order.
+export function tipBody(view){
+ return view.tab==='console'&&view.level==='local'&&!view.mapCleared?view.body:null;
+}
+
 export function tipsAtBody(sim,port,seen){
  if(!port||seen.size===2)return [];
  const present=sim.s.ships.filter(x=>x.port===port&&!x.host);

@@ -26,19 +26,50 @@ export const SPECTRAL_COLORS = Object.freeze({
 
 export const SHIP_KEYS = Object.freeze(['AET','MANTA','GOLIATH','NEGEV','DAMOCLES','HERMES','KARAKUM','SAYAN']);
 export const vesselIcon = key => './icons/' + key + '.png';
+const webp = new Set(['GOLIATH','NEGEV','HERMES']);
+export const vesselSource = key => './icons/ships/' + key + (webp.has(key) ? '.webp' : '.png');
+export const SHIP_TEXTURE_SIZE = 512;
 const vesselStamps = new Map();
 export const vesselColor = selected => selected ? COLORS.orange : PALETTE[19];
 export const vesselSelected = (ui,id) => !ui.shipCleared && id===ui.ship;
 
-function vesselStamp(image, selected) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d');
+// The original drawings use green ink on white. Derive coverage before
+// resampling, keeping detached details and a uniform margin on all sides.
+function vesselMask(image){
+  const w=image.naturalWidth,h=image.naturalHeight;
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,0,0);
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = vesselColor(selected);
-  ctx.fillRect(0,0,64,64);
-  return {canvas, url:canvas.toDataURL(), sizes:new Map()};
+  const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+  let left=w,top=h,right=-1,bottom=-1;
+  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+    // Use luminance to account for chroma subsampling in the WebP sources.
+    const luminance=(data[i]*77+data[i+1]*150+data[i+2]*29)/256;
+    if(luminance>190||!data[i+3]){data[i+3]=0;continue;}
+    left=Math.min(left,x);top=Math.min(top,y);
+    right=Math.max(right,x);bottom=Math.max(bottom,y);
+  }
+  if(right<left)throw Error('Empty vessel silhouette');
+  ctx.putImageData(pixels,0,0);
+  return {canvas,left,top,width:right-left+1,height:bottom-top+1};
+}
+
+async function vesselStamp(mask,selected){
+  const canvas=document.createElement('canvas'),size=SHIP_TEXTURE_SIZE;
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  const {left,top,width,height}=mask;
+  const scale=(size-16)/Math.max(width,height);
+  const w=width*scale,h=height*scale;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(mask.canvas,left,top,width,height,(size-w)/2,(size-h)/2,w,h);
+  ctx.globalCompositeOperation='source-in';
+  ctx.fillStyle=vesselColor(selected);
+  ctx.fillRect(0,0,size,size);
+  // Keep registry HTML small even when many rows share a high-resolution sprite.
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+  return {canvas,url:blob?URL.createObjectURL(blob):canvas.toDataURL(),sizes:new Map()};
 }
 
 function stampFor(key, selected) {
@@ -53,12 +84,19 @@ export async function loadVesselIcons(){
   stationIcon=new Image();stationIcon.src='./icons/HELIOS.png';await stationIcon.decode();
   await Promise.all(SHIP_KEYS.map(async key => {
     const image = new Image();
-    image.src = vesselIcon(key);
-    await image.decode();
-    vesselStamps.set(key,{
-      normal:vesselStamp(image,false),
-      selected:vesselStamp(image,true)
-    });
+    let mask;
+    try{
+      image.src=vesselSource(key);
+      await image.decode();
+      mask=vesselMask(image);
+    }catch{
+      // A cached client can still open the terminal during a partial deployment.
+      image.src=vesselIcon(key);
+      await image.decode();
+      mask={canvas:image,left:0,top:0,width:image.naturalWidth,height:image.naturalHeight};
+    }
+    const [normal,selected]=await Promise.all([vesselStamp(mask,false),vesselStamp(mask,true)]);
+    vesselStamps.set(key,{normal,selected});
   }));
 }
 
@@ -164,7 +202,7 @@ function draw(ctx, key, grid, x, y, options, defaultAccent) {
   return true;
 }
 
-/** Draw the approved 64-pixel vessel silhouette at its map scale. */
+/** Draw the full silhouette at its existing map scale. */
 export function drawVessel(ctx, key, x, y, {scale=1,color,selected=color===COLORS.orange}={}){
   const stamp = stampFor(key,selected);
   if(!stamp)return false;
@@ -174,6 +212,7 @@ export function drawVessel(ctx, key, x, y, {scale=1,color,selected=color===COLOR
     const icon = document.createElement('canvas');
     icon.width = icon.height = size;
     const g = icon.getContext('2d');
+    g.imageSmoothingQuality='high';
     g.drawImage(stamp.canvas,0,0,size,size);
     const pixels = g.getImageData(0,0,size,size);
     for(let i=3;i<pixels.data.length;i+=4) pixels.data[i]=pixels.data[i]>=128 ? 255 : 0;

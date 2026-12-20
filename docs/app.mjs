@@ -1,5 +1,5 @@
 import {createTutorial} from './tutorial.mjs?v=fa9e38dd';
-import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=626222c3';
+import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs';
 import {ViewHistory,captureView,restoreView,audibleHere} from './navigation.mjs';
@@ -8,8 +8,8 @@ import {axisCoordinates} from './engine/axes.mjs';
 import {CLASSES,KEYS,GOODS,STATUS,PROFILES,demandLevel,demandLabels,cargoKinds,isService,createUniverse,SYSTEM_TYPES,systemLayers} from './engine/world.mjs';
 import {Simulation,CONFIG,isIdle,phaseName,secondsFor} from './engine/sim.mjs';
 import {LY,AU,DAY,norm,ephemeris,add,mul,dist} from './engine/physics.mjs';
-import {Plot} from './map.mjs?v=4594e8fd';
-import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs';
+import {Plot} from './map.mjs?v=90b05b6a';
+import {COLORS,vesselSprite,vesselSelected,loadVesselIcons} from './art.mjs?v=377c95c8';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n.toLocaleString(numberLocale,{maximumFractionDigits:d});
 const clock=t=>{const n=Math.max(0,Math.floor(t));return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');};
@@ -199,7 +199,7 @@ function dockedCount(x,key){
 function shipDetail(id){
  const x=sim.queryShip(id),spec=CLASSES[x.cls],loc=sim.local(x,sim.s.t,['depart','arrive'].includes(x.phase));
  const designation=language==='en'?cls(x)+' · '+msg(spec[1]):spec[1]+' '+spec[0]+(x.cls==='AET'?' · AET':'');
- let text='<p>'+sprite(x,128)+' <b>'+esc(designation)+'</b></p>';
+ let text='<p class="shipIdentity">'+sprite(x,192)+' <b>'+esc(designation)+'</b></p>';
  if(x.cls==='AET')text+='<p class="sub">'+msg('СКоростной Аэрокосмический Транспортник · Aerospace Express Transporter')+'</p>';
  text+=row('Режим / состояние',esc(x.mode+' · '+stateName(x)))+row('Приписка',portLink(x.home))
   +row('FTL',fmt(spec[2],4)+' '+msg('св. лет/с'))

@@ -1,5 +1,5 @@
 import {cargoKinds,canSupply} from './engine/world.mjs';
-import {COLORS} from './art.mjs';
+import {COLORS} from './art.mjs?v=377c95c8';
 import {bothNames,english,englishName,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 

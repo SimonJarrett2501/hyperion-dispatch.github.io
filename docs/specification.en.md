@@ -19,7 +19,7 @@ This specification draws on ten exchanges in the [original design discussion](ht
 
 **F01** Ships of all eight classes coexist. Each has a unique ID, individual log, home port and current location. Ships remain at their destination after a flight. Each inhabited world has a spaceport and a local fleet. Fleet composition may vary.
 
-**F02** The English designation for СКАТ (СКоростной Аэрокосмический Транспортник) is AET, Aerospace Express Transporter. Other classes use their assigned names. Use the eight approved 64 × 64 PNG icons on the map, in the registry and in ship records.
+**F02** The English designation for СКАТ (СКоростной Аэрокосмический Транспортник) is AET, Aerospace Express Transporter. Other classes use their assigned names. Load the eight approved silhouettes from the original PNG and WebP drawings. Use 512 × 512 textures on the map, in the registry and in ship records. The ship record displays the icon at 128 to 192 pixels depending on screen width.
 
 **F03** Verify speed and the full, separate departure and arrival allowances for each class. Departure includes ascent and establishing a stable trajectory. Arrival includes orbital capture or suborbital approach and landing. Hermes performs both maneuvers in orbit at celestial bodies and cannot land on a surface.
 

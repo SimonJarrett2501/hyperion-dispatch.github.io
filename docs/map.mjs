@@ -1,6 +1,6 @@
 import {AXES,projectDirection} from './engine/axes.mjs';
 import {quantize} from './engine/palette.mjs';
-import {COLORS as C,SPECTRAL_COLORS as SC,PALETTE,drawVessel,stationIcon,vesselColor,vesselSelected} from './art.mjs';
+import {COLORS as C,SPECTRAL_COLORS as SC,PALETTE,drawVessel,stationIcon,vesselColor,vesselSelected} from './art.mjs?v=377c95c8';
 import {AU,LY,TAU,norm,mul,sub,add,ephemeris,orbitState} from './engine/physics.mjs';
 import {globeView,globePoint,shadeGlobe,splitTrack} from './engine/globe.mjs?v=eb08c7f3';
 import {spectral,systemVisible} from './engine/world.mjs';

@@ -1,4 +1,4 @@
-import {createTutorial} from './tutorial.mjs?v=cceac557';
+import {createTutorial} from './tutorial.mjs?v=fa9e38dd';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=626222c3';
 import {bothNames,english,englishEvent,englishName,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs';

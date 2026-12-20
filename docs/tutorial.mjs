@@ -65,7 +65,7 @@ function limitInput(root,allowed,signal){
 export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,duration,finish}){
  const card=$('tour'),text=$('tourText'),next=$('tourNext'),skip=$('tourSkip');
  const veil=$('tourVeil'),pointer=$('tourPointer'),dialog=$('dialog');
- let step='welcome',lesson,controller,targets=[],anchor,sent=false,draft=0;
+ let step='welcome',lesson,controller,targets=[],anchor,draft=0;
  function clear(){
   controller?.abort();
   if(card.parentElement!==document.body)document.body.append(card);
@@ -157,7 +157,7 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   $('tourIndex').textContent=String(number).padStart(2,'0')+' / '+steps.length;
   $('tourProgress').style.setProperty('--step',number);
   $('tourOffice').textContent=tr('ЦВКЛ','TsVKL');
-  next.hidden=['urgent','ship','load'].includes(step);
+  next.hidden=['urgent','ship','load','send'].includes(step);
   next.textContent=['welcome','requests'].includes(step)?tr('ПРОДОЛЖИТЬ','CONTINUE'):tr('ОК','OK');
   skip.hidden=step==='complete';skip.textContent=tr('ПРОПУСТИТЬ','SKIP');
   const line=(ru,en)=>element(text,'p',tr(ru,en));
@@ -237,14 +237,9 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
    }
   }else if(step==='send'){
    mark($('dispatch'));
-   if(sent){
-    line('Приказ принят. Экипаж и бригады космопортов сделают всё сами.','Order accepted. The crew and the spaceport teams will take it from here.');
-   }else{
-    allow.push($('dispatch'));
-    line('Всё готово к отправке! Отдавайте приказ, и корабль взлетит. Дальше экипаж и бригады космопортов сделают всё сами.',
-     'Ready for departure! Give the order and the ship will take off. The crew and the spaceport teams will handle the rest.');
-    element(text,'small',tr('«ОК» оставит рейс в плане без отправки.','OK keeps the flight planned without sending the ship.'));
-   }
+   allow.push($('dispatch'));
+   line('Всё готово к отправке! Нажмите «Отправить борт», и корабль взлетит. Дальше экипаж и бригады космопортов сделают всё сами.',
+    'Ready for departure! Select “Dispatch ship” to launch. The crew and the spaceport teams will handle the rest.');
   }else if(step==='speed'){
    mark($('speed'));
    element(text,'h3','P. S.');
@@ -271,6 +266,6 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   loaded(){
    if(step==='load'&&lesson.ship.hold?.[lesson.q.kind]===lesson.q.qty)advance();
   },
-  dispatched(){if(step==='send'){sent=true;show();}}
+  dispatched(){if(step==='send')advance();}
  };
 }

@@ -1,4 +1,5 @@
-import {renderOrbital,tickOrbital} from './orbital.mjs?v=432fd0ce';
+import {dispatchBlock,holdHint} from './guidance.mjs?v=8dc075bd';
+import {renderOrbital,tickOrbital} from './orbital.mjs?v=083a6238';
 import {createTutorial,tipBody,tipsAtBody} from './tutorial.mjs?v=2b05e8c6';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
@@ -496,7 +497,7 @@ function renderHold(x){
   panel.innerHTML=options.map(({kind})=>
    '<div class="holdRow" data-kind="'+kind+'"><label for="hold-'+kind+'">'+good(kind)+'</label>'+
    '<input type="number" step="1" min="0" inputmode="numeric" aria-label="'+good(kind)+' · '+msg('Взять на борт')+'">'+
-   '<input id="hold-'+kind+'" type="range" min="0" step="1"><small></small></div>').join('');
+   '<input id="hold-'+kind+'" type="range" min="0" step="1"><small id="stock-'+kind+'"></small></div>').join('');
   panel.onkeydown=e=>{
    if(e.key==='Enter'&&e.target.type==='number')e.target.blur();
   };
@@ -524,10 +525,11 @@ function renderHold(x){
    input.max=max;
    if(!row.matches(':focus-within'))input.value=qty;
    input.disabled=!max;
+   input.setAttribute('aria-describedby','stock-'+kind);
   }
   row.classList.toggle('incompatible',!compatible);
   setText(row.querySelector('small'),msg('На складе')+' '+fmt(available)+' · '+
-   (compatible?msg('до')+' '+fmt(max):msg('Несовместимо с бортом')));
+   (max?msg('до')+' '+fmt(max):holdHint(sim,x,{kind,compatible,available})));
  }
 }
 function renderServiceLoad(x){
@@ -580,10 +582,66 @@ function operations(x,q){
   (sim.s.mode==='dispatcher'&&sim.canJumpNow(x)?btn('jumpNow','Перейти в FTL сейчас',x.id):'')+'</div>');
  return sections.join('');
 }
+let blockedUntil=null;
+function tickDispatch(){
+ if(blockedUntil==null)return;
+ const remaining=Math.max(0,blockedUntil-sim.s.t);
+ setText($('dispatchTime'),(language==='en'?'Time remaining · ':'Осталось · ')+duration(remaining));
+}
+function renderDispatch(issue){
+ const button=$('dispatch'),hint=$('dispatchHint');
+ button.disabled=Boolean(issue);
+ hint.hidden=!issue;
+ blockedUntil=issue?.until??null;
+ if(issue)button.setAttribute('aria-describedby','dispatchHint');
+ else button.removeAttribute('aria-describedby');
+ setText($('dispatchReason'),issue?.reason||'');
+ setText($('dispatchAction'),issue?.action||'');
+ $('dispatchTime').hidden=blockedUntil==null;
+ if(blockedUntil==null)setText($('dispatchTime'),'');
+ else tickDispatch();
+}
+function historyControl(id,stack){
+ const button=$(id),wrapper=button.parentElement;
+ button.disabled=!stack.length;
+ if(button.disabled){
+  wrapper.tabIndex=0;
+  wrapper.setAttribute('aria-describedby',id+'Hint');
+  button.setAttribute('aria-describedby',id+'Hint');
+ }else{
+  wrapper.removeAttribute('tabindex');
+  wrapper.removeAttribute('aria-describedby');
+  button.removeAttribute('aria-describedby');
+ }
+}
+function shipOption(s){
+ const label=s.id+' · '+cls(s),unavailable=!shipAtOrigin(s);
+ if(!unavailable)return option(s.id,label+(isIdle(s)&&!s.job?'':' · '+stateName(s)));
+ const wait=language==='en'?'wait or select another':'дождитесь или смените борт';
+ if(s.host)return option(s.id,label+' · '+msg('На носителе')+' '+s.host+' · '+wait,true);
+ if(s.pair||s.job||!isIdle(s)||s.reservations.length){
+  const status=isIdle(s)&&!s.job?.lift?(language==='en'?'Busy':'Занят'):stateName(s);
+  return option(s.id,label+' · '+status+' · '+wait,true);
+ }
+ return option(s.id,label+' · '+(language==='en'?'Set departure to ':'Смените отправление на ')+portName(s.port),true);
+}
+function routeOption(type,active,x){
+ const off=type!==active&&!plans.some(p=>p.type===type);
+ if(!off)return option(type,type);
+ const en=language==='en';
+ let why;
+ if(!x)why=en?'Select a ship':'Выберите борт';
+ else if(!plans.length)why=en?'Change destination':'Смените назначение';
+ else if(active)why=en?'Route in progress':'Рейс уже начат';
+ else if(!['AET','MANTA'].includes(x.cls))why=en?'Requires AET or MANTA':'Нужен СКАТ или МАНТА';
+ else if(type==='INTERCEPT')why=en?'No intercept window · choose DIRECT':'Нет окна перехвата · выберите DIRECT';
+ else why=en?'No available carrier route · choose DIRECT':'Нет рейса с носителем · выберите DIRECT';
+ return option(type,type+' · '+why,true);
+}
 function render(){
  if(!sim)return;
- $('mapBack').disabled=!views.back.length;
- $('mapForward').disabled=!views.forward.length;
+ historyControl('mapBack',views.back);
+ historyControl('mapForward',views.forward);
  setText($('balance'),quantity(sim.s.balance,'units'));
  $('mode').value=sim.s.mode;
  setText($('fleetNum'),sim.s.ships.length);
@@ -604,11 +662,16 @@ function render(){
    render();
   }
  });
- selectOptions($('ship'),choices.map(s=>option(s.id,s.id+' · '+cls(s)+(isIdle(s)&&!s.job?'':' · '+stateName(s)),!shipAtOrigin(s))).join(''),u.ship);
+ selectOptions($('ship'),choices.map(shipOption).join(''),u.ship);
  const activeRoute=x?.job?.ride&&x.job.to===u.dest?x.job.plan:null;
  $('route').disabled=Boolean(activeRoute);
- selectOptions($('route'),['DIRECT','CARRIER','INTERCEPT'].map(type=>
-  option(type,type,type!==activeRoute&&!plans.some(p=>p.type===type))).join(''),activeRoute||u.route);
+ $('routeHint').hidden=!activeRoute;
+ if(activeRoute){
+  setText($('routeHint'),language==='en'?'Route assigned via '+x.job.ride+'. Wait for release or select another ship.':
+   'Назначен рейс с носителем '+x.job.ride+'. Дождитесь отделения или выберите другой борт.');
+  $('route').setAttribute('aria-describedby','routeHint');
+ }else $('route').removeAttribute('aria-describedby');
+ selectOptions($('route'),['DIRECT','CARRIER','INTERCEPT'].map(type=>routeOption(type,activeRoute,x)).join(''),activeRoute||u.route);
  const plan=plans.find(p=>p.type===u.route&&(!u.carrier||p.carrier===u.carrier))||plans.find(p=>p.type===u.route);
  const opt=plan||{distance:0,total:0,departure:0,arrival:0,ftl:0,docking:0,cost:0};
  setMarkup($('routeReadout'),routeReadout(opt,x));
@@ -616,7 +679,7 @@ function render(){
  setMarkup($('operations'),operations(x,q));
  setMarkup($('alerts'),sim.s.log.slice(-3).reverse().map(e=>'<div><time>'+clock(e.t)+'</time><span>'+esc(eventText(e.text))+'</span></div>').join(''));
  if($('carrierSelect')){$('carrierSelect').value=opt.carrier;$('carrierSelect').onchange=e=>{u.carrier=e.target.value;render();};}
- $('dispatch').disabled=lifting||Boolean(x?.job?.shuttleTask||x?.job?.returningTo)||sim.s.mode!=='dispatcher'||!plan||!x||(!isIdle(x)&&x.job?.to===u.dest&&plan.type!=='CARRIER')||Boolean(x.pair)||Boolean(u.request&&(!q||q.id!==u.request||q.state!=='open'||!sim.canSupplyRequest(x,q)))||x.phase==='carried'||Boolean(isIdle(x)&&(x.job||x.reservations.length));
+ renderDispatch(dispatchBlock(sim,x,u,plan,q,lifting));
  setText($('dispatch'),msg(sim.s.mode==='observer'?'Режим наблюдения':x&&!isIdle(x)?'Перенаправить борт':'Отправить борт'));
  const star=w.byId.get(u.sys),body=w.system(u.sys).byId.get(u.body);
  setText($('mapTitle'),msg({sector:'Карта сектора',system:'Карта системы',local:'Орбитальный планшет'}[u.level]));
@@ -846,11 +909,12 @@ function startClock(){
   if(tutorial){prev=now;requestAnimationFrame(frame);return;}
   const elapsed=(now-prev)/1000;prev=now;if(elapsed>0&&sim.advance(elapsed*rate))dirty=true;
   const t=Math.floor(sim.s.t);
-  if(t!==second){setText($('clock'),clock(t));tickOrbital(selectedShip(),sim.s.t,duration);second=t;}
+  if(t!==second){setText($('clock'),clock(t));tickOrbital(selectedShip(),sim.s.t,duration);tickDispatch();second=t;}
   if(now-paint>130){if(u.tab==='console')plot.draw();paint=now;}
   const activeShip=selectedShip();
   const movingPlan=u.tab==='console'&&activeShip&&(activeShip.phase==='cruise'||plans.some(p=>p.type==='INTERCEPT'||p.type==='CARRIER'&&!isIdle(activeShip)));
-  if((dirty||movingPlan)&&now-updated>500&&document.getSelection()?.isCollapsed){
+  const operationEnded=u.tab==='console'&&blockedUntil!=null&&sim.s.t>=blockedUntil;
+  if(operationEnded||((dirty||movingPlan)&&now-updated>500&&document.getSelection()?.isCollapsed)){
    if(u.tab==='console'&&!$('dialog').open)refreshPlans();
    render();dirty=false;updated=now;
   }

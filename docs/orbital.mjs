@@ -1,3 +1,4 @@
+import {liftHint} from './guidance.mjs?v=8dc075bd';
 import {language,msg,quantity} from './locale.mjs';
 import {GOODS} from './engine/world.mjs';
 const tr=(ru,en)=>language==='en'?en:ru;
@@ -36,7 +37,7 @@ export function renderOrbital(sim,c,request,{duration,notify,refresh}){
    '<div id="liftNote" class="sub"></div>'+
    kinds.map(k=>'<div class="holdRow" data-lift="'+k+'"><label for="lift-'+k+'">'+msg(GOODS[k])+'</label>'+
     '<input type="number" step="1" min="0" inputmode="numeric" aria-label="'+msg(GOODS[k])+'">'+
-    '<input id="lift-'+k+'" type="range" min="0" step="1"><small></small></div>').join('')+
+    '<input id="lift-'+k+'" type="range" min="0" step="1"><small id="liftStock-'+k+'"></small></div>').join('')+
    '<div id="liftEstimate" aria-live="polite"></div><button type="button" id="beginLift">'+tr('НАЧАТЬ ПОГРУЗКУ','START LOADING')+'</button>';
   for(const button of panel.querySelectorAll('[data-mode]'))button.onclick=()=>{
    draft.mode=button.dataset.mode;refresh(false);
@@ -71,15 +72,20 @@ export function renderOrbital(sim,c,request,{duration,notify,refresh}){
   const k=row.dataset.lift,n=draft.cargo[k],max=Math.min(current.available[k],n+left);
   for(const input of row.querySelectorAll('input')){
    input.max=max;input.disabled=!max;
+   input.setAttribute('aria-describedby','liftStock-'+k+(!max?' liftEstimate':''));
    if(input!==document.activeElement||input.type==='range'||input.value!==''&&+input.value!==n)input.value=n;
   }
-  row.querySelector('small').textContent=msg('На складе')+' '+current.available[k]+' · '+msg('до')+' '+max;
+  const stock=current.available[k];
+  const limit=max?msg('до')+' '+max:
+   !stock?tr('Нет запаса. Дождитесь пополнения.','Out of stock. Wait for supplies.'):
+   current.capacity?tr('Лимит достигнут. Уменьшите другой груз.','Limit reached. Reduce another load.'):'';
+  row.querySelector('small').textContent=msg('На складе')+' '+stock+(limit?' · '+limit:'');
  }
- const count=current.team.length;
- el('liftEstimate').textContent=sim.free(c)===0?tr('Трюм заполнен.','Cargo hold full.'):!count?
-  (c.aboard.length>=4||draft.mode==='DOCK'&&sim.free(c)<80?tr('Нет места для стыковки.','No docking space.'):tr('Нет свободных СКАТов на поверхности.','No free AETs on the surface.')):
-  (tr('СКАТы','AETs')+' '+current.count+' / '+count+' · '+tr('Волны','Waves')+' '+current.waves+' · '+duration(current.seconds));
- el('beginLift').disabled=!current.valid;
+ const hint=liftHint(sim,c,current,request);
+ el('liftEstimate').textContent=hint||
+  (tr('СКАТы','AETs')+' '+current.count+' / '+current.team.length+' · '+tr('Волны','Waves')+' '+current.waves+' · '+duration(current.seconds));
+ el('beginLift').disabled=Boolean(hint);
+ el('beginLift').setAttribute('aria-describedby','liftEstimate');
  return current.total>0;
 }
 export function tickOrbital(c,t,duration){

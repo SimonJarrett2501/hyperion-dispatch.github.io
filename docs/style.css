@@ -219,3 +219,26 @@ input[type=range]:disabled{--mint:var(--dim);--cyan:var(--dim);--grid:var(--bg)}
 #beginLift{width:100%;padding:.55rem;color:var(--mint);border-color:var(--mint)}
 #beginLift:disabled{color:var(--weak);border-color:var(--grid)}
 #orbitalLoad progress{display:block;width:100%;height:.65rem;accent-color:var(--mint)}
+
+/* Keep the order status next to the button in the terminal and map drawer. */
+#dispatchHint{
+ margin-top:.65rem;padding:.55rem .7rem;border-left:3px solid var(--ochre);
+ background:var(--bg);line-height:1.35;overflow-wrap:anywhere;
+}
+#dispatchReason{display:block;color:var(--amber)}
+#dispatchAction{display:block;margin-top:.18rem;color:var(--white)}
+#dispatchTime{margin-top:.24rem;color:var(--mint);font-variant-numeric:tabular-nums}
+#routeHint{margin-bottom:.65rem}
+#dispatch:disabled{color:var(--weak);border-color:var(--grid)}
+#route:disabled{color:var(--weak);cursor:not-allowed}
+.twoFields>.field{min-width:0}
+.historyControl{position:relative;display:inline-flex}
+.historyControl[tabindex]{cursor:help}
+.historyControl[tabindex]:focus-visible{outline:1px solid var(--ochre)}
+.historyControl button:disabled{pointer-events:none}
+.historyControl [role=tooltip]{
+ display:none;position:absolute;top:calc(100% + .3rem);left:0;z-index:8;
+ width:min(22rem,calc(100vw - 6rem));padding:.5rem .65rem;
+ border:1px solid var(--cyan);background:var(--bg);color:var(--white);line-height:1.35;
+}
+.historyControl[tabindex]:is(:hover,:focus-within) [role=tooltip]{display:block}

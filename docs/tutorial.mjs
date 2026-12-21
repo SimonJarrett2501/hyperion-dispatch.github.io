@@ -139,7 +139,7 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
    const side=['load','route','send'].includes(step)&&edge>=width+gap+pad;
    if(side){
     left=edge-width-gap;
-    top=(first+last-card.offsetHeight)/2;
+    top=step==='load'?a.top+(a.height-card.offsetHeight)/2:(first+last-card.offsetHeight)/2;
    }else{
     left=step==='tabs'?rect($('mapPanel')).left:a.left+a.width/2-width/2;
     const offset=step==='tabs'?14:gap;
@@ -195,7 +195,7 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   $('tourOffice').textContent=tr('ЦВКЛ','TsVKL');
   next.hidden=['urgent','ship','load','send'].includes(step);
   next.textContent=['welcome','requests'].includes(step)?tr('ПРОДОЛЖИТЬ','CONTINUE'):tr('ОК','OK');
-  skip.hidden=Boolean(tip)||step==='complete';skip.textContent=tr('ПРОПУСТИТЬ','SKIP');
+  skip.hidden=Boolean(tip)||!['welcome','tabs','route','speed'].includes(step);skip.textContent=tr('ПРОПУСТИТЬ','SKIP');
   const line=(ru,en)=>element(text,'p',tr(ru,en));
   const title=(ru,en)=>element(text,'h2',tr(ru,en));
   function mark(el,frame=true){
@@ -280,6 +280,16 @@ export function createTutorial({sim,setTab,openRequest,selectShip,plans,clock,du
   }else if(step==='load'){
    const slider=$('hold-'+q.kind),row=slider.closest('.holdRow');
    mark($('holdControls'),false);
+   const requestLine=$('operations').querySelector('.requestLine');
+   mark(requestLine);
+   const hint=document.createElement('aside');
+   hint.className='tourAmount';
+   hint.textContent=tr('Количество запрошенного груза или услуг всегда найдётся здесь.',
+    'You can always find the requested quantity of goods or services here.');
+   requestLine.after(hint);
+   mark(hint,false);
+   allow.push(hint);
+   signal.addEventListener('abort',()=>hint.remove());
    row.classList.add('tourCargo');signal.addEventListener('abort',()=>row.classList.remove('tourCargo'));
    allow.push(row);anchor=slider;
    slider.value=slider.previousElementSibling.value=draft;

@@ -1,5 +1,5 @@
 import {renderOrbital,tickOrbital} from './orbital.mjs?v=432fd0ce';
-import {createTutorial,tipBody,tipsAtBody} from './tutorial.mjs?v=b6925794';
+import {createTutorial,tipBody,tipsAtBody} from './tutorial.mjs?v=2b05e8c6';
 import {buildCatalog,cargoRequests,pickupPorts,stopCargo,destinationOrders,orderLabel,findCatalogBody,refreshCatalog,showCatalog} from './catalog.mjs?v=09b439ae';
 import {bothNames,english,englishEvent,eventText,fold,language,msg,nameOf,numberLocale,quantity} from './locale.mjs';
 import {CAPACITY} from './engine/fleet.mjs?v=45f638fa';

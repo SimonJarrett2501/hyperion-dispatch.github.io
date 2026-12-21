@@ -128,3 +128,17 @@ body>#tour #tourActions{position:sticky;bottom:0;background:var(--bg)}
 .tourLiners img{display:block;width:100%;height:clamp(4rem,17dvh,9rem);object-fit:contain;margin-bottom:.4rem}
 .tourLiners figcaption{font-weight:bold;text-transform:uppercase;letter-spacing:.06em}
 .tourLiners figure:only-child{grid-column:1/-1}
+
+#tourActions:has(#tourNext[hidden]):has(#tourSkip[hidden]){display:none}
+.tourAmount{
+ margin-top:24px;padding:.75rem 1rem;line-height:1.35;
+ background:var(--bg);border:1px solid var(--cyan);color:var(--white);
+ box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--grid);
+}
+.tourAmount::before,.tourAmount::after{content:'';position:absolute;background:var(--mint);left:50%;top:-18px;width:2px;height:14px}
+.tourAmount::after{width:9px;height:9px;margin-left:-4.5px;background:none;border:solid var(--mint);border-width:2px 0 0 2px;transform:rotate(45deg)}
+@media(max-height:720px),(max-width:950px){
+ .consoleBody:has(.tourAmount) #routeReadout>:not(:last-child){display:none}
+ .consoleBody:has(.tourAmount) #holdControls{max-height:8rem;overflow-y:auto}
+ .tourAmount{padding:.55rem .7rem}
+}
